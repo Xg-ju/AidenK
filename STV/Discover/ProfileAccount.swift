@@ -22,12 +22,19 @@ final class LocalProfileStore: ObservableObject {
         didSet { UserDefaults.standard.set(nickname, forKey: Self.nicknameKey) }
     }
     @Published private(set) var avatar: UIImage?
+    /// 头像源图与上次的缩放/偏移：再次打开编辑弹窗时直接接着调，不用重选图。
+    @Published private(set) var avatarSource: UIImage?
+    @Published private(set) var avatarScale: CGFloat
+    @Published private(set) var avatarOffset: CGSize
 
-    /// 头像形状（@AppStorage("avatarShape") 同一份 key）。
+    /// 头像形状（@AppStorage("avatarShape") 同一份 key）。旧版本已删除的形状回落到圆形。
     @Published var avatarShape: AvatarShape {
         didSet {
             UserDefaults.standard.set(avatarShape.rawValue, forKey: Self.shapeKey)
             if avatarShape != .circle { AchievementCenter.shared.note("decor.shape") }
+            if !avatarFrame.supports(avatarShape) {
+                avatarFrame = avatarShape == .circle ? .solid : .none
+            }
         }
     }
 
@@ -36,33 +43,49 @@ final class LocalProfileStore: ObservableObject {
 
     static let shapeKey = "avatarShape"
 
-    /// 头像框（代码框 / 预留插画框），持久化在 UserDefaults。
+    /// 头像框（代码框 / 预留插画框），持久化在 UserDefaults；与当前形状不兼容时自动回退。
     @Published var avatarFrame: AvatarFrame {
         didSet {
             UserDefaults.standard.set(avatarFrame.rawValue, forKey: Self.frameKey)
             if avatarFrame != .none { AchievementCenter.shared.note("decor.frame") }
+            if !avatarFrame.supports(avatarShape) {
+                avatarFrame = avatarShape == .circle ? .solid : .none
+                return
+            }
         }
     }
 
     static let frameKey = "stv.profile.avatarFrame"
+    private static let scaleKey = "stv.profile.avatarScale"
+    private static let offsetXKey = "stv.profile.avatarOffsetX"
+    private static let offsetYKey = "stv.profile.avatarOffsetY"
     private static let tagsKey = "stv.profile.tags"
     static let maxTags = 8
     /// 个性签名长度上限（30～50 字之间取 40）。
     static let signatureLimit = 40
     static let tagLimit = 12
 
-    private static var fileURL: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("STVAvatar.jpg")
+    private static var directoryURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
     }
+    /// 展示用头像：已按形状裁好的透明 PNG。
+    private static var fileURL: URL? { directoryURL?.appendingPathComponent("STVAvatar.png") }
+    private static var legacyURL: URL? { directoryURL?.appendingPathComponent("STVAvatar.jpg") }
+    /// 编辑用源图：保留原图，重开弹窗继续调缩放/偏移。
+    private static var sourceURL: URL? { directoryURL?.appendingPathComponent("STVAvatarSource.jpg") }
 
     private init() {
         nickname = UserDefaults.standard.string(forKey: Self.nicknameKey) ?? "我"
         signature = UserDefaults.standard.string(forKey: Self.signatureKey) ?? ""
-        avatarShape = UserDefaults.standard.string(forKey: Self.shapeKey)
-            .flatMap(AvatarShape.init(rawValue:)) ?? .circle
-        avatarFrame = UserDefaults.standard.string(forKey: Self.frameKey)
-            .flatMap(AvatarFrame.init(rawValue:)) ?? .solid
+        let shape = AvatarShape.sanitized(UserDefaults.standard.string(forKey: Self.shapeKey))
+        avatarShape = shape
+        avatarFrame = AvatarFrame.sanitized(UserDefaults.standard.string(forKey: Self.frameKey), shape: shape)
+        let savedScale = UserDefaults.standard.object(forKey: Self.scaleKey) as? Double ?? 1
+        avatarScale = CGFloat(min(max(savedScale, 1), 4))
+        avatarOffset = CGSize(
+            width: UserDefaults.standard.object(forKey: Self.offsetXKey) as? Double ?? 0,
+            height: UserDefaults.standard.object(forKey: Self.offsetYKey) as? Double ?? 0
+        )
         tags = (UserDefaults.standard.array(forKey: Self.tagsKey) as? [String]) ?? []
         if let saved = UserDefaults.standard.object(forKey: Self.firstLaunchKey) as? Date {
             firstLaunch = saved
@@ -72,6 +95,11 @@ final class LocalProfileStore: ObservableObject {
         }
         if let url = Self.fileURL, let data = try? Data(contentsOf: url) {
             avatar = UIImage(data: data)
+        } else if let url = Self.legacyURL, let data = try? Data(contentsOf: url) {
+            avatar = UIImage(data: data)
+        }
+        if let url = Self.sourceURL, let data = try? Data(contentsOf: url) {
+            avatarSource = UIImage(data: data)
         }
     }
 
@@ -126,14 +154,55 @@ final class LocalProfileStore: ObservableObject {
         AchievementCenter.shared.note("identity.avatar")
         guard let url = Self.fileURL else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = image.jpegData(compressionQuality: 0.9) {
+        // 透明 PNG：形状外的像素保持透明，小头像不会出现黑边/黑三角。
+        if let data = image.pngData() {
             try? data.write(to: url, options: .atomic)
         }
+        if let legacy = Self.legacyURL { try? FileManager.default.removeItem(at: legacy) }
+    }
+
+    /// 保存一次完整的头像编辑结果：源图、裁剪 PNG、缩放/偏移、形状与头像框。
+    func commitAvatar(source: UIImage, croppedPNG: Data?, scale: CGFloat, offset: CGSize,
+                      shape: AvatarShape, frame: AvatarFrame) {
+        avatarScale = min(max(scale, 1), 4)
+        avatarOffset = offset
+        UserDefaults.standard.set(Double(avatarScale), forKey: Self.scaleKey)
+        UserDefaults.standard.set(Double(offset.width), forKey: Self.offsetXKey)
+        UserDefaults.standard.set(Double(offset.height), forKey: Self.offsetYKey)
+
+        avatarShape = shape
+        avatarFrame = frame.supports(shape) ? frame : (shape == .circle ? .solid : .none)
+
+        avatarSource = source
+        if let url = Self.sourceURL,
+           let data = source.jpegData(compressionQuality: 0.95) {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        }
+
+        if let croppedPNG, let image = UIImage(data: croppedPNG) {
+            setAvatar(image)
+        } else {
+            AchievementCenter.shared.note("identity.avatar")
+        }
+    }
+
+    /// 只重置图片与裁剪参数，保留形状/头像框。
+    func resetAvatarImage() {
+        removeAvatar()
+        avatarScale = 1
+        avatarOffset = .zero
+        UserDefaults.standard.set(1.0, forKey: Self.scaleKey)
+        UserDefaults.standard.set(0.0, forKey: Self.offsetXKey)
+        UserDefaults.standard.set(0.0, forKey: Self.offsetYKey)
     }
 
     func removeAvatar() {
         avatar = nil
-        if let url = Self.fileURL { try? FileManager.default.removeItem(at: url) }
+        avatarSource = nil
+        for url in [Self.fileURL, Self.legacyURL, Self.sourceURL].compactMap({ $0 }) {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     func rename(_ value: String) {
@@ -157,7 +226,6 @@ struct ProfileAccountSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             identity
-            PinnedBadgesRow()
             AchievementCardRow()
         }
         .padding(14)
@@ -201,7 +269,7 @@ struct ProfileAccountSection: View {
 
                     HStack(spacing: 3) {
                         Circle().fill(STVTheme.success).frame(width: 5, height: 5)
-                        Text("本机账号").font(.system(size: 9, weight: .medium))
+                        Text("本机账号").font(.stv(9, weight: .medium))
                             .foregroundStyle(STVTheme.textSecondary)
                     }
                     .padding(.horizontal, 6).padding(.vertical, 2)
@@ -209,6 +277,10 @@ struct ProfileAccountSection: View {
                 }
 
                 signatureLine
+
+                // 已佩戴徽章：单行横向滚动，放在昵称/个性签名下方，不撑高卡片。
+                PinnedBadgesRow()
+                    .padding(.top, 1)
 
                 HStack(spacing: 6) {
                     statChip(icon: "calendar", text: "已使用 \(store.daysUsed) 天")
@@ -224,7 +296,7 @@ struct ProfileAccountSection: View {
     private func statChip(icon: String, text: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon).font(.system(size: 9, weight: .semibold))
-            Text(text).font(.system(size: 10, weight: .semibold))
+            Text(text).font(.stv(10, weight: .semibold))
         }
         .foregroundStyle(STVTheme.accentPrimary)
         .padding(.horizontal, 7).padding(.vertical, 3)
@@ -243,7 +315,7 @@ struct ProfileAccountSection: View {
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(STVTheme.textTertiary)
                 Text(store.signature.isEmpty ? "点击添加个性签名..." : store.signature)
-                    .font(.system(size: 12.5))
+                    .font(.stv(12.5))
                     .foregroundStyle(store.signature.isEmpty ? STVTheme.textTertiary : STVTheme.textSecondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -260,7 +332,7 @@ struct ProfileAccountSection: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 TextField("个性签名（最多 \(LocalProfileStore.signatureLimit) 字）", text: $draftSignature, axis: .vertical)
-                    .font(.system(size: 15))
+                    .font(.stv(15))
                     .lineLimit(1...4)
                     .padding(12)
                     .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -271,16 +343,16 @@ struct ProfileAccountSection: View {
                     }
                 HStack {
                     Text("\(draftSignature.count)/\(LocalProfileStore.signatureLimit)")
-                        .font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
+                        .font(.stv(11)).foregroundStyle(STVTheme.textTertiary)
                     Spacer()
                     if !draftSignature.isEmpty {
                         Button("清空") { draftSignature = "" }
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.stv(12, weight: .medium))
                             .foregroundStyle(STVTheme.danger)
                     }
                 }
                 Text("签名会显示在昵称下方，并跟账号一起进 .idjbackup 备份。")
-                    .font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
+                    .font(.stv(11)).foregroundStyle(STVTheme.textTertiary)
                 Spacer()
             }
             .padding(16)

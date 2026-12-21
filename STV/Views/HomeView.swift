@@ -44,6 +44,7 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.railLeadingInset) private var railInset
     @Environment(\.rootTabActive) private var rootTabActive
+    @Environment(\.topNavInset) private var topNavInset
     @Environment(\.usesNativeLiquidTabBar) private var usesNativeLiquidTabBar
     private var rest: VSpan? {
         guard let h = headerSpan, let s = safeSpan else { return nil }
@@ -429,7 +430,18 @@ struct HomeView: View {
         }
         .padding(.top, 8)
         .padding(.bottom, 8)
-        .background { LiquidEdgeFade(visible: pinned, alwaysSolid: true) }
+        .background {
+            if topNavInset > 0 {
+                // 顶部胶囊模式下，首页头部不再向上铺实色底，Banner 和滚动内容从胶囊后面穿过。
+                ZStack(alignment: .bottom) {
+                    STVTheme.bg.opacity(pinned ? 1 : 0)
+                    Hairline().opacity(pinned ? 1 : 0)
+                }
+            } else {
+                LiquidEdgeFade(visible: pinned, alwaysSolid: true)
+            }
+        }
+        .padding(.top, topNavInset)
     }
 
     private var topChannelBar: some View {

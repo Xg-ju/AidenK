@@ -175,7 +175,7 @@ extension BadgeSpec {
         .init(id: "h_egg", name: "彩蛋猎人", detail: "连续点击关于 / 版本号 7 次。", icon: "wand.and.stars", rarity: .silver, category: .hidden, shape: .hexagon, hidden: true),
         .init(id: "h_ark", name: "数据方舟", detail: "完成过一次备份或还原 .idjbackup。", icon: "shippingbox.fill", rarity: .gold, category: .hidden, shape: .shield, hidden: true),
         .init(id: "h_plugin", name: "插件开拓者", detail: "导入过插件。", icon: "puzzlepiece.extension.fill", rarity: .silver, category: .hidden, shape: .hexagon, hidden: true),
-        .init(id: "h_pins", name: "满编展示", detail: "同时佩戴 3 枚徽章。", icon: "3.circle.fill", rarity: .bronze, category: .hidden, shape: .coin, hidden: true),
+        .init(id: "h_pins", name: "满编展示", detail: "佩戴数量达到当前上限，且上限不少于 3 枚。", icon: "3.circle.fill", rarity: .bronze, category: .hidden, shape: .coin, hidden: true),
         .init(id: "h_number", name: "数字强迫症", detail: "在第 520 / 666 / 888 / 999 天打开过。", icon: "number.circle.fill", rarity: .diamond, category: .hidden, shape: .star, hidden: true),
         .init(id: "h_traveler", name: "时间旅人", detail: "检测到系统时间回退或异常跳变。", icon: "clock.arrow.circlepath", rarity: .legend, category: .hidden, shape: .coin, hidden: true),
         .init(id: "h_silent", name: "静默追剧人", detail: "连续使用 7 天，却没点过一次收藏。", icon: "eye.slash.fill", rarity: .silver, category: .hidden, shape: .shield, hidden: true),
@@ -190,6 +190,8 @@ extension BadgeSpec {
 struct AchievementArchive: Codable {
     var unlocked: [String: Double] = [:]
     var pinned: [String] = []
+    /// 可佩戴上限（1～全部徽章数量）。旧备份没有这个字段时按默认 3 校验。
+    var wornBadgeLimit: Int? = nil
     var streakDays: Int = 1
     var lastActive: Double? = nil
     var maxSeen: Double? = nil
@@ -208,6 +210,8 @@ final class AchievementCenter: ObservableObject {
 
     @Published private(set) var unlocked: [String: Date] = [:]
     @Published private(set) var pinned: [String] = []
+    /// 佩戴上限：1～全部徽章数量，默认 3。随 `.idjbackup` 一起迁移。
+    @Published private(set) var wornLimit: Int = 3
     @Published var celebrating: [BadgeSpec] = []
     @Published private(set) var streakDays: Int = 1
     @Published private(set) var visitedTabs: Set<String> = []
@@ -231,7 +235,33 @@ final class AchievementCenter: ObservableObject {
 
     var unlockedCount: Int { unlocked.count }
 
+    /// 全部徽章数量（当前 36 枚），佩戴上限的右端点。
+    static var totalBadges: Int { BadgeSpec.all.count }
+
     var progressText: String { "已点亮 \(unlockedCount)/\(BadgeSpec.all.count)" }
+
+    /// 当前分类口径下的已点亮数量。
+    func litCount(for category: BadgeCategory?) -> Int {
+        guard let category else { return unlocked.count }
+        return unlocked.keys.compactMap { BadgeSpec.spec($0) }.filter { $0.category == category }.count
+    }
+
+    /// 当前分类口径下的徽章总数。
+    func totalCount(for category: BadgeCategory?) -> Int {
+        guard let category else { return BadgeSpec.all.count }
+        return BadgeSpec.all.filter { $0.category == category }.count
+    }
+
+    func progressText(for category: BadgeCategory?) -> String {
+        "已点亮 \(litCount(for: category))/\(totalCount(for: category))"
+    }
+
+    /// 已佩戴徽章（按佩戴顺序，数量不超过当前上限）。
+    var wornBadges: [BadgeSpec] { pinned.prefix(wornLimit).compactMap { BadgeSpec.spec($0) } }
+
+    var wornLimitText: String { "当前上限 \(wornLimit) / 共 \(Self.totalBadges) 枚" }
+
+    var isAtWornLimit: Bool { pinned.count >= wornLimit }
 
     var sortedUnlocked: [BadgeSpec] {
         unlocked.keys.compactMap { BadgeSpec.spec($0) }.sorted { unlocked[$0.id]! > unlocked[$1.id]! }
@@ -338,14 +368,29 @@ final class AchievementCenter: ObservableObject {
         if next >= threshold { note(counter) }
     }
 
-    func togglePin(_ id: String) {
-        guard unlocked[id] != nil else { return }
+    @discardableResult
+    func togglePin(_ id: String) -> Bool {
+        guard unlocked[id] != nil else { return false }
         if let idx = pinned.firstIndex(of: id) {
             pinned.remove(at: idx)
-        } else {
-            if pinned.count >= 3 { pinned.removeFirst() }
-            pinned.append(id)
+            persist()
+            evaluate()
+            return true
         }
+        // 达到上限不再悄悄顶掉第一枚，交给界面提示「已达佩戴上限，可调整上限」。
+        guard pinned.count < wornLimit else { return false }
+        pinned.append(id)
+        persist()
+        evaluate()
+        return true
+    }
+
+    /// 调整佩戴上限：1～全部徽章数量。调低时保留前 N 枚，不产生脏数据。
+    func setWornLimit(_ value: Int) {
+        let clamped = min(max(value, 1), Self.totalBadges)
+        guard clamped != wornLimit else { return }
+        wornLimit = clamped
+        if pinned.count > clamped { pinned = Array(pinned.prefix(clamped)) }
         persist()
         evaluate()
     }
@@ -391,7 +436,7 @@ final class AchievementCenter: ObservableObject {
         case "h_egg": return counters["version.tap", default: 0] >= 7
         case "h_ark": return signals.contains("backup.used")
         case "h_plugin": return signals.contains("plugin.imported")
-        case "h_pins": return pinned.count >= 3
+        case "h_pins": return pinned.count >= wornLimit && wornLimit >= 3
         case "h_number": return [520, 666, 888, 999].contains(daysUsed)
         case "h_traveler": return timeAnomaly
         case "h_silent": return streakDays >= 7 && favoriteCount() == 0
@@ -437,7 +482,8 @@ final class AchievementCenter: ObservableObject {
 
     private func apply(_ a: AchievementArchive) {
         unlocked = a.unlocked.mapValues { Date(timeIntervalSince1970: $0) }
-        pinned = Array(a.pinned.prefix(3))
+        wornLimit = min(max(a.wornBadgeLimit ?? 3, 1), Self.totalBadges)
+        pinned = Array(a.pinned.prefix(wornLimit))
         streakDays = max(a.streakDays, 1)
         lastActive = a.lastActive.map { Date(timeIntervalSince1970: $0) }
         maxSeen = a.maxSeen.map { Date(timeIntervalSince1970: $0) } ?? Date()
@@ -451,6 +497,7 @@ final class AchievementCenter: ObservableObject {
         AchievementArchive(
             unlocked: unlocked.mapValues { $0.timeIntervalSince1970 },
             pinned: pinned,
+            wornBadgeLimit: wornLimit,
             streakDays: streakDays,
             lastActive: lastActive?.timeIntervalSince1970,
             maxSeen: maxSeen.timeIntervalSince1970,
@@ -554,14 +601,18 @@ struct AchievementCardRow: View {
                         Text(center.topBadge?.name ?? "还没有徽章")
                             .font(.stv(12, weight: .semibold))
                             .foregroundStyle(STVTheme.textPrimary)
-                        Text(center.progressText)
-                            .font(.stv(10))
-                            .foregroundStyle(STVTheme.textTertiary)
+                        HStack(spacing: 0) {
+                            Text("已点亮 ").font(.stv(10))
+                            Text("\(center.unlockedCount)/\(AchievementCenter.totalBadges)")
+                                .font(.stv(10.5, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(STVTheme.textTertiary)
                     }
                     Spacer(minLength: 0)
                     HStack(spacing: 2) {
                         Text("全部徽章")
-                        Image(systemName: "chevron.right").font(.stv(9, weight: .bold))
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
                     }
                     .font(.stv(10, weight: .medium))
                     .foregroundStyle(STVTheme.textTertiary)
@@ -569,9 +620,14 @@ struct AchievementCardRow: View {
 
                 if let next = center.nextTimeBadge {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("下一枚：\(next.spec.name) · 还差 \(next.remaining) 天")
-                            .font(.stv(10))
-                            .foregroundStyle(STVTheme.textSecondary)
+                        HStack(spacing: 0) {
+                            Text("下一枚：\(next.spec.name) · 还差 ").font(.stv(10))
+                            Text("\(next.remaining)")
+                                .font(.stv(10.5, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                            Text(" 天").font(.stv(10))
+                        }
+                        .foregroundStyle(STVTheme.textSecondary)
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(STVTheme.glassBackground)
@@ -662,19 +718,30 @@ struct AchievementsView: View {
                 Text("已陪伴")
                     .font(.stv(12))
                     .foregroundStyle(STVTheme.textSecondary)
-                Text("\(center.daysUsed) 天")
-                    .font(.stv(24, weight: .heavy))
+                Text("\(center.daysUsed)")
+                    .font(.stv(24, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
                     .foregroundStyle(STVTheme.accentPrimary)
+                Text("天")
+                    .font(.stv(12))
+                    .foregroundStyle(STVTheme.textSecondary)
                 Spacer(minLength: 0)
-                Text(center.progressText)
-                    .font(.stv(11))
-                    .foregroundStyle(STVTheme.textTertiary)
+                // 分子分母跟随当前筛选（全部 / 时间 / 趣味 / 隐藏），不再写死全局。
+                Text(center.progressText(for: filter))
+                    .font(.stv(11.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(STVTheme.textSecondary)
             }
             if let next = center.nextTimeBadge {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("距离「\(next.spec.name)」还差 \(next.remaining) 天")
-                        .font(.stv(11))
-                        .foregroundStyle(STVTheme.textSecondary)
+                    HStack(spacing: 0) {
+                        Text("距离「\(next.spec.name)」还差").font(.stv(11))
+                        Text(" \(next.remaining) ")
+                            .font(.stv(11.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text("天").font(.stv(11))
+                    }
+                    .foregroundStyle(STVTheme.textSecondary)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(STVTheme.glassBackground)
@@ -690,10 +757,56 @@ struct AchievementsView: View {
                     .font(.stv(11))
                     .foregroundStyle(STVTheme.textTertiary)
             }
+            Divider().overlay(STVTheme.divider)
+            limitRow
         }
         .padding(14)
         .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+    }
+
+    /// 佩戴上限调节：1～全部徽章数量，滑杆 + 步进，显示「当前上限 X / 共 Y 枚」。
+    private var limitRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("佩戴上限")
+                    .font(.stv(12, weight: .semibold))
+                    .foregroundStyle(STVTheme.textSecondary)
+                Spacer(minLength: 0)
+                Text(center.wornLimitText)
+                    .font(.stv(11.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(STVTheme.textPrimary)
+                stepButton("minus") { center.setWornLimit(center.wornLimit - 1) }
+                stepButton("plus") { center.setWornLimit(center.wornLimit + 1) }
+            }
+            Slider(
+                value: Binding(get: { Double(center.wornLimit) },
+                               set: { center.setWornLimit(Int($0.rounded())) }),
+                in: 1...Double(AchievementCenter.totalBadges),
+                step: 1
+            )
+            .tint(STVTheme.accentPrimary)
+            Text("已达上限再佩戴会提示；调低上限只保留前 N 枚。")
+                .font(.stv(10))
+                .foregroundStyle(STVTheme.textTertiary)
+        }
+    }
+
+    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(STVTheme.textPrimary)
+                .frame(width: 26, height: 26)
+                .background(STVTheme.glassBackground, in: Circle())
+                .overlay(Circle().stroke(STVTheme.borderSubtle, lineWidth: 0.6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(symbol == "plus" ? "增加佩戴上限" : "减少佩戴上限")
     }
 
     private var filterRow: some View {
@@ -727,20 +840,20 @@ struct AchievementsView: View {
     private func statusLine(spec: BadgeSpec, lit: Bool, date: Date?) -> some View {
         if lit, let date {
             Text(date.formatted(.dateTime.month().day()))
-                .font(.system(size: 9))
+                .font(.stv(9))
                 .foregroundStyle(STVTheme.textTertiary)
         } else if !lit, spec.hidden {
             Text("神秘徽章")
-                .font(.system(size: 9))
+                .font(.stv(9))
                 .foregroundStyle(STVTheme.textTertiary)
                 .blur(radius: 0.4)
         } else if !lit, spec.category == .time, let days = spec.days {
             Text("差 \(max(days - center.daysUsed, 0)) 天")
-                .font(.system(size: 9))
+                .font(.stv(9))
                 .foregroundStyle(STVTheme.textTertiary)
         } else if !lit {
             Text(spec.rarity.title)
-                .font(.system(size: 9))
+                .font(.stv(9))
                 .foregroundStyle(STVTheme.textTertiary)
         }
     }
@@ -755,7 +868,7 @@ struct AchievementsView: View {
             VStack(spacing: 6) {
                 BadgeMedal(spec: spec, size: 58, lit: lit)
                 Text(lit || !spec.hidden ? spec.name : "???")
-                    .font(.system(size: 11, weight: lit ? .semibold : .regular))
+                    .font(.stv(11, weight: lit ? .semibold : .regular))
                     .foregroundStyle(lit ? STVTheme.textPrimary : STVTheme.textTertiary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -780,10 +893,14 @@ struct AchievementsView: View {
 struct BadgeDetailSheet: View {
     let spec: BadgeSpec
     @ObservedObject private var center = AchievementCenter.shared
+    @ObservedObject private var theme = AppThemeStore.shared
+    @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
+    @State private var limitHint = false
 
     private var date: Date? { center.unlockedDate(spec.id) }
     private var isPinned: Bool { center.pinned.contains(spec.id) }
+    private var blocked: Bool { !isPinned && center.isAtWornLimit }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -816,45 +933,99 @@ struct BadgeDetailSheet: View {
             if date != nil {
                 Button {
                     DS.tick()
-                    center.togglePin(spec.id)
+                    if !center.togglePin(spec.id) { limitHint = true }
                 } label: {
-                    Text(isPinned ? "取消佩戴" : "佩戴到账号卡")
+                    Text(isPinned ? "取消佩戴" : (blocked ? "已达佩戴上限" : "佩戴到账号卡"))
                         .font(.stv(14, weight: .semibold))
-                        .foregroundStyle(isPinned ? STVTheme.textSecondary : STVTheme.accentOnPrimary)
+                        .foregroundStyle(isPinned || blocked ? STVTheme.textSecondary : STVTheme.accentOnPrimary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
-                        .background(isPinned ? STVTheme.glassBackground : STVTheme.accentPrimary, in: Capsule())
+                        .background(isPinned || blocked ? STVTheme.glassBackground : STVTheme.accentPrimary, in: Capsule())
+                        .overlay(Capsule().stroke(blocked ? STVTheme.borderSubtle : .clear, lineWidth: 0.8))
                 }
                 .buttonStyle(.plain)
+
+                if blocked || limitHint {
+                    Text("已达佩戴上限，可调整上限（当前上限 \(center.wornLimit) 枚）")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 10) {
+                        Text("佩戴上限")
+                            .font(.stv(11))
+                            .foregroundStyle(STVTheme.textSecondary)
+                        Slider(
+                            value: Binding(get: { Double(center.wornLimit) },
+                                           set: { center.setWornLimit(Int($0.rounded())) }),
+                            in: 1...Double(AchievementCenter.totalBadges),
+                            step: 1
+                        )
+                        .tint(STVTheme.accentPrimary)
+                        Text("\(center.wornLimit)/\(AchievementCenter.totalBadges)")
+                            .font(.stv(11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(STVTheme.textSecondary)
+                    }
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(20)
         .background(STVTheme.bgPrimary.ignoresSafeArea())
         .presentationDetents([.medium])
+        .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
     }
 }
 
-// MARK: - 佩戴徽章（账号卡内，最多 3 枚）
+// MARK: - 佩戴徽章（账号卡内，数量由 wornLimit 决定）
 
+/// 昵称/签名下方的一行佩戴徽章：固定单行横向滚动，不换行、不撑高卡片，末尾渐隐提示可横滑。
 struct PinnedBadgesRow: View {
     @ObservedObject private var center = AchievementCenter.shared
+    @State private var showAll = false
 
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach(center.pinned, id: \.self) { id in
-                if let spec = BadgeSpec.spec(id) {
-                    BadgeMedal(spec: spec, size: 22, lit: true, showsLock: false)
-                        .accessibilityLabel(spec.name)
+        Button {
+            DS.tick()
+            showAll = true
+        } label: {
+            Group {
+                if center.pinned.isEmpty {
+                    HStack(spacing: 5) {
+                        Image(systemName: "rosette")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("点徽章可佩戴到昵称下方")
+                            .font(.stv(9.5, design: .rounded))
+                    }
+                    .foregroundStyle(STVTheme.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(center.wornBadges) { spec in
+                                BadgeMedal(spec: spec, size: 24, lit: true, showsLock: false)
+                                    .accessibilityLabel(spec.name)
+                            }
+                        }
+                        .padding(.horizontal, 1)
+                        .padding(.vertical, 2)
+                    }
+                    .frame(height: 30)
+                    .mask(
+                        LinearGradient(stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.9),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .leading, endPoint: .trailing)
+                    )
                 }
             }
-            if center.pinned.isEmpty {
-                Text("点徽章可佩戴")
-                    .font(.stv(9))
-                    .foregroundStyle(STVTheme.textTertiary)
-                    .opacity(0.7)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showAll) { AchievementsView() }
+        .accessibilityIdentifier("profile.pinnedBadges")
     }
 }
 

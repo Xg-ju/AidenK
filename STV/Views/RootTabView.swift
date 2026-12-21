@@ -22,10 +22,28 @@ extension Notification.Name {
 }
 
 private struct RootTabActiveKey: EnvironmentKey { static let defaultValue = true }
+/// 顶部主导航胶囊占用的高度：非首页的页顶内容据此下移，首页 Banner 仍从胶囊后面穿过。
+private struct TopNavInsetKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 extension EnvironmentValues {
     var rootTabActive: Bool {
         get { self[RootTabActiveKey.self] }
         set { self[RootTabActiveKey.self] = newValue }
+    }
+    var topNavInset: CGFloat {
+        get { self[TopNavInsetKey.self] }
+        set { self[TopNavInsetKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// 顶部胶囊下方的起始偏移（只在平板顶部胶囊模式生效，其余为 0）。
+    func topNavInsetPadding() -> some View { modifier(TopNavInsetPadding()) }
+}
+
+private struct TopNavInsetPadding: ViewModifier {
+    @Environment(\.topNavInset) private var inset
+    func body(content: Content) -> some View {
+        content.padding(.top, inset)
     }
 }
 
@@ -169,7 +187,10 @@ struct RootTabView: View {
                 let viewport = LayoutMetrics.resolveViewportSize(stable: stableViewportSize, fallback: geo.size)
                 let metrics = LayoutMetrics(width: viewport.width, height: viewport.height)
             let navItems = Self.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
+            // 平板/宽屏统一用自绘顶部悬浮胶囊；不再用系统 TabView 的顶栏（样式不可控、项间距过大）。
+            let topCapsule = metrics.isTabletCanvas && metrics.width >= 600
             let useNativeLiquidTabBar: Bool = {
+                if topCapsule { return false }
                 #if compiler(>=6.2)
                 if #available(iOS 26.0, *) {
                     return theme.visualTheme == .liquidGlass
@@ -182,8 +203,10 @@ struct RootTabView: View {
             let railEnabled = metrics.useRail
             let railExpanded = false
             let railWidth: CGFloat = metrics.railWidth
-            let showRail = showNav && railEnabled && !useNativeLiquidTabBar
-            let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
+            let showRail = showNav && railEnabled && !useNativeLiquidTabBar && !topCapsule
+            let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar && !topCapsule
+            let showTopCapsule = showNav && topCapsule
+            let topNavInset: CGFloat = topCapsule ? MainTopNavBar.height + 12 : 0
             let bgOn = background.enabled && background.hasImage
             let rootBg: Color = bgOn ? .clear : STVTheme.bgBase
             // 页面底色由 `STVTheme.bg` 这个静态开关决定，变化时必须重建一次整棵内容树，
@@ -325,6 +348,20 @@ struct RootTabView: View {
                 }
                 .animation(DS.motion(DS.continuityExpand, reduce: reduceMotion), value: playerExpanded)
 
+                // 顶部主导航胶囊：六项、玻璃底、黄绿选中态，悬浮在内容之上，所有页面共用同一枚。
+                if showTopCapsule && !playerExpanded {
+                    VStack(spacing: 0) {
+                        MainTopNavBar(selection: $tab, items: navItems) { i in
+                            handleTabReselect(i)
+                        }
+                        .padding(.top, 4)
+                        Spacer(minLength: 0)
+                    }
+                    .allowsHitTesting(true)
+                    .transition(.opacity)
+                    .zIndex(50)
+                }
+
                 if playerExpanded {
                     MusicNowPlayingView(
                         playerNS: musicPlayerNS,
@@ -341,6 +378,7 @@ struct RootTabView: View {
                 }
             }
             .environment(\.layoutMetrics, metrics)
+            .environment(\.topNavInset, topNavInset)
             .animation(DS.motion(DS.continuityExpand, reduce: reduceMotion), value: playerExpanded)
             }
         }
@@ -406,18 +444,20 @@ struct RootTabView: View {
         let railEnabled = metrics.useRail
         let railWidth: CGFloat = metrics.railWidth
         let railInset: CGFloat = railEnabled ? railWidth : 0
+        // 顶部胶囊模式下没有底部胶囊，也就不需要预留底栏高度。
+        let reservesBottom = !metrics.useRail && !(metrics.isTabletCanvas && metrics.width >= 600)
         ZStack {
-            tabSlot(0, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { HomeView() }
-            tabSlot(Self.platformsTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { PlatformDiscoverView() }
-            tabSlot(2, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { CategoryView() }
+            tabSlot(0, reserveBottomBar: reservesBottom, leadingRail: railInset) { HomeView() }
+            tabSlot(Self.platformsTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { PlatformDiscoverView().topNavInsetPadding() }
+            tabSlot(2, reserveBottomBar: reservesBottom, leadingRail: railInset) { CategoryView().topNavInsetPadding() }
             if gate.showMusicTab {
-                tabSlot(Self.musicTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { MusicHomeView(isRootTab: true) }
+                tabSlot(Self.musicTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { MusicHomeView(isRootTab: true).topNavInsetPadding() }
             }
             if gate.showNovelTab {
-                tabSlot(Self.novelTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { NovelHomeView(embedded: false) }
+                tabSlot(Self.novelTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { NovelHomeView(embedded: false).topNavInsetPadding() }
             }
-            tabSlot(Self.profileTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { ProfileView() }
-            tabSlot(Self.searchTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { SearchView() }
+            tabSlot(Self.profileTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { ProfileView().topNavInsetPadding() }
+            tabSlot(Self.searchTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { SearchView().topNavInsetPadding() }
         }
     }
 
@@ -1232,6 +1272,68 @@ private struct NavRootLifecycleObserver: UIViewControllerRepresentable {
                 hasActiveTransition: hasTransition
             ) {
                 onHealStalePath?()
+            }
+        }
+    }
+}
+
+/// 顶部主导航胶囊（平板 / 宽屏）：内容自适应宽度并居中，项间距 12～16pt，
+/// 外层透明、玻璃胶囊、黄绿选中态，直接悬浮在页面内容之上（页面切换不跳动）。
+struct MainTopNavBar: View {
+    /// 胶囊本身高度，页面用它预留顶部偏移。
+    static let height: CGFloat = 42
+
+    @Binding var selection: Int
+    let items: [RootTabView.TabItem]
+    var onReselect: (Int) -> Void = { _ in }
+    @Namespace private var ns
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 14) {
+                ForEach(items) { item in
+                    Button {
+                        pick(item.id)
+                    } label: {
+                        Text(item.title)
+                            .font(.stv(13, weight: item.id == selection ? .bold : .medium))
+                            .foregroundStyle(item.id == selection ? STVTheme.accentOnPrimary : STVTheme.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background {
+                                if item.id == selection {
+                                    Capsule(style: .continuous)
+                                        .fill(STVTheme.accentPrimary)
+                                        .matchedGeometryEffect(id: "topNavPill", in: ns)
+                                }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressScale(scale: 0.95))
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(item.id == selection ? .isSelected : [])
+                    .accessibilityIdentifier("topnav.\(item.id)")
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .ymDockSurface(Capsule(style: .continuous))
+            .fixedSize()
+        }
+        .frame(maxWidth: 620)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func pick(_ id: Int) {
+        if id == selection {
+            onReselect(id)
+        } else {
+            withAnimation(DS.motion(DS.continuityCapsule, reduce: reduceMotion)) {
+                selection = id
             }
         }
     }
