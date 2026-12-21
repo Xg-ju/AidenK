@@ -263,3 +263,58 @@ private extension Double {
         range.upperBound <= 1 ? self * 100 : self
     }
 }
+
+// MARK: - 清掉 UIKit 自带底色
+
+/// `NavigationStack` 会套一层 `UINavigationController`，它自带的系统底色（深色模式下就是纯黑）
+/// 会把根视图最底层的背景图整个盖掉——设置里预览正常、回到页面还是黑的，就是这层。
+/// 这个探针挂在每页内容上，向上把自己和导航控制器的 view 底色刷透明。
+struct ClearUIKitBackdrops: UIViewControllerRepresentable {
+    var active: Bool
+
+    func makeUIViewController(context: Context) -> ProbeVC { ProbeVC() }
+
+    func updateUIViewController(_ vc: ProbeVC, context: Context) {
+        vc.active = active
+        vc.apply()
+    }
+
+    final class ProbeVC: UIViewController {
+        var active = false
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .clear
+            view.isOpaque = false
+            view.isUserInteractionEnabled = false
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            apply()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            apply()
+        }
+
+        func apply() {
+            var cur: UIViewController? = parent
+            var depth = 0
+            while let vc = cur, depth < 6 {
+                if vc.isViewLoaded {
+                    vc.view.backgroundColor = active ? .clear : nil
+                    vc.view.isOpaque = false
+                }
+                cur = vc.parent
+                depth += 1
+            }
+        }
+    }
+}

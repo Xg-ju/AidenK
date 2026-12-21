@@ -184,7 +184,8 @@ struct RootTabView: View {
             let railWidth: CGFloat = metrics.railWidth
             let showRail = showNav && railEnabled && !useNativeLiquidTabBar
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
-            let rootBg = STVTheme.bg
+            let bgOn = background.enabled && background.hasImage
+            let rootBg: Color = bgOn ? .clear : STVTheme.bgBase
             // 页面底色由 `STVTheme.bg` 这个静态开关决定，变化时必须重建一次整棵内容树，
             // 否则各页仍画着不透明的底色，自定义背景就被盖住了（换字体同理）。
             let shellKey = "\(background.enabled && background.hasImage ? "bg" : "plain")|\(fonts.selectedID ?? "sys")"
@@ -650,9 +651,17 @@ private struct Stack<V: View>: View {
     var onForceExpandDock: () -> Void = {}
     @ViewBuilder var content: V
     @Namespace private var ns
+    @ObservedObject private var background = AppBackgroundStore.shared
     var body: some View {
         NavigationStack(path: $path) {
             content
+                .background {
+                    if background.enabled && background.hasImage {
+                        ClearUIKitBackdrops(active: true)
+                            .frame(width: 0, height: 0)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .environment(\.railLeadingInset, leadingRail)
                 .environment(\.stvPop, { popTop() })
                 .padding(.leading, leadingRail)
