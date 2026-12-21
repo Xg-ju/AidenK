@@ -73,8 +73,15 @@ final class AppBackgroundStore: ObservableObject {
 }
 
 /// 铺在最底层的背景图，只有开启并有图时才画。
+/// 层级顺序固定：图片 → 模糊 → 压暗（随浅/深色调整）→ 页面内容。
 struct AppBackgroundLayer: View {
     @ObservedObject private var store = AppBackgroundStore.shared
+    @Environment(\.colorScheme) private var scheme
+
+    /// 浅色模式下压暗弱一点，避免整屏发灰；深色模式按原强度压，保证白字可读。
+    private var scrim: Color {
+        Color.black.opacity(store.dim * (scheme == .dark ? 1.0 : 0.8))
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -85,7 +92,7 @@ struct AppBackgroundLayer: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
                     .blur(radius: store.blur)
-                    .overlay(Color.black.opacity(store.dim))
+                    .overlay(scrim)
                     .transition(.opacity)
             }
         }

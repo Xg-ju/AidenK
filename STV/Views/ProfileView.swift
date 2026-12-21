@@ -15,7 +15,7 @@ struct ProfileView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 7) {
                         Text("我的").dsFont(32, .heavy, relativeTo: .largeTitle).foregroundStyle(STVTheme.text)
@@ -32,7 +32,7 @@ struct ProfileView: View {
 
                 if layout.tier == .expanded {
                     HStack(alignment: .top, spacing: 20) {
-                        VStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 18) {
                             ProfileAccountSection()
                             PlatformAccountsCard()
                             PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
@@ -42,7 +42,7 @@ struct ProfileView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        VStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 18) {
                             ProfileAppearanceSection()
                             updateSection
                             backupAndMaintenance
@@ -53,7 +53,7 @@ struct ProfileView: View {
                     .frame(maxWidth: 1240)
                     .frame(maxWidth: .infinity)
                 } else {
-                    VStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 18) {
                         ProfileAccountSection()
                         PlatformAccountsCard()
                         PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
@@ -358,8 +358,10 @@ private struct ProfileLibrary: View {
 private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
+    @ObservedObject private var nav = NavPrefsStore.shared
     @State private var showBackground = false
     @State private var showFonts = false
+    @State private var showNav = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -434,6 +436,35 @@ private struct ProfileAppearanceSection: View {
                             .toolbar {
                                 ToolbarItem(placement: .navigationBarTrailing) {
                                     Button("完成") { showBackground = false }
+                                }
+                            }
+                        }
+                        .presentationDetents([.medium, .large])
+                    }
+
+                    Divider()
+                        .overlay(STVTheme.cardBorder)
+
+                    Button {
+                        DS.tick()
+                        showNav = true
+                    } label: {
+                        appearanceRow(icon: "sidebar.left", title: "导航设置",
+                                      value: nav.position.title)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("profile.navigation")
+                    .sheet(isPresented: $showNav) {
+                        NavigationStack {
+                            ScrollView {
+                                NavSettingsView()
+                            }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("导航设置")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) {
+                                    Button("完成") { showNav = false }
                                 }
                             }
                         }

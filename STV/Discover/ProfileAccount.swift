@@ -23,6 +23,19 @@ final class LocalProfileStore: ObservableObject {
     }
     @Published private(set) var avatar: UIImage?
 
+    /// 头像形状（@AppStorage("avatarShape") 同一份 key）。
+    @Published var avatarShape: AvatarShape {
+        didSet { UserDefaults.standard.set(avatarShape.rawValue, forKey: Self.shapeKey) }
+    }
+
+    /// 个性标签：1～12 字、去重、最多 8 个。
+    @Published private(set) var tags: [String]
+
+    static let shapeKey = "avatarShape"
+    private static let tagsKey = "stv.profile.tags"
+    static let maxTags = 8
+    static let tagLimit = 12
+
     private static var fileURL: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("STVAvatar.jpg")
@@ -31,6 +44,9 @@ final class LocalProfileStore: ObservableObject {
     private init() {
         nickname = UserDefaults.standard.string(forKey: Self.nicknameKey) ?? "我"
         signature = UserDefaults.standard.string(forKey: Self.signatureKey) ?? ""
+        avatarShape = UserDefaults.standard.string(forKey: Self.shapeKey)
+            .flatMap(AvatarShape.init(rawValue:)) ?? .circle
+        tags = (UserDefaults.standard.array(forKey: Self.tagsKey) as? [String]) ?? []
         if let saved = UserDefaults.standard.object(forKey: Self.firstLaunchKey) as? Date {
             firstLaunch = saved
         } else {
@@ -55,6 +71,37 @@ final class LocalProfileStore: ObservableObject {
         signature = value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // MARK: 个性标签
+
+    @discardableResult
+    func addTag(_ raw: String) -> Bool {
+        let v = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !v.isEmpty, v.count <= Self.tagLimit, !tags.contains(v), tags.count < Self.maxTags else { return false }
+        tags.append(v)
+        persistTags()
+        return true
+    }
+
+    func removeTag(_ tag: String) {
+        tags.removeAll { $0 == tag }
+        persistTags()
+    }
+
+    @discardableResult
+    func updateTag(_ old: String, to raw: String) -> Bool {
+        let v = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !v.isEmpty, v.count <= Self.tagLimit,
+              let index = tags.firstIndex(of: old),
+              v == old || !tags.contains(v) else { return false }
+        tags[index] = v
+        persistTags()
+        return true
+    }
+
+    private func persistTags() {
+        UserDefaults.standard.set(tags, forKey: Self.tagsKey)
+    }
+
     func setAvatar(_ image: UIImage) {
         avatar = image
         guard let url = Self.fileURL else { return }
@@ -75,63 +122,66 @@ final class LocalProfileStore: ObservableObject {
     }
 }
 
-/// 「我的」顶部的账号卡：头像可自定义上传，昵称与个性签名都在这里。
+/// 「我的」顶部账号卡：头像（可裁剪 + 换形状）→ 昵称 → 个性标签 → 使用天数。
 struct ProfileAccountSection: View {
     @ObservedObject private var store = LocalProfileStore.shared
-    @State private var picker: PhotosPickerItem?
     @State private var editingName = false
     @State private var draftName = ""
+    @State private var showAvatar = false
+    @State private var showTags = false
     @State private var toast: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             avatar
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
                     Text(store.nickname)
                         .dsFont(19, .bold, relativeTo: .title3)
-                        .foregroundStyle(STVTheme.text)
+                        .foregroundStyle(STVTheme.textPrimary)
+                        .lineLimit(1)
                     Button {
                         draftName = store.nickname
                         editingName = true
                     } label: {
                         Image(systemName: "pencil")
-                            .font(.stv(12, weight: .semibold))
-                            .foregroundStyle(STVTheme.tertiary)
+                            .font(.stv(11, weight: .semibold))
+                            .foregroundStyle(STVTheme.textTertiary)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("修改昵称")
                 }
-                if !store.signature.isEmpty {
-                    Text(store.signature)
-                        .dsFont(13, relativeTo: .footnote)
-                        .foregroundStyle(STVTheme.secondary)
-                        .lineLimit(2)
+
+                tagsRow
+
+                HStack(spacing: 6) {
+                    Text("已使用 \(store.daysUsed) 天")
+                        .font(.stv(10, weight: .semibold))
+                        .foregroundStyle(STVTheme.accentPrimary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(STVTheme.accentSoft, in: Capsule())
+                    Text("本机账号")
+                        .font(.stv(10))
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .lineLimit(1)
                 }
-                Text("本机账号 · 头像与昵称只存在这台设备")
-                    .dsFont(11, relativeTo: .caption2)
-                    .foregroundStyle(STVTheme.tertiary)
             }
             Spacer(minLength: 0)
         }
         .padding(14)
         .dsCard(24)
         .padding(.horizontal, 16)
-        .onChange(of: picker) { item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                    await MainActor.run {
-                        store.setAvatar(image)
-                        toast = "头像已更新"
-                    }
-                }
-            }
-        }
         .alert("修改昵称", isPresented: $editingName) {
             TextField("昵称", text: $draftName)
             Button("取消", role: .cancel) {}
             Button("保存") { store.rename(draftName) }
+        }
+        .sheet(isPresented: $showAvatar) {
+            AvatarEditorSheet()
+        }
+        .sheet(isPresented: $showTags) {
+            TagsEditorSheet()
         }
         .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
         .accessibilityIdentifier("profile.account")
@@ -140,41 +190,184 @@ struct ProfileAccountSection: View {
     // MARK: Avatar
 
     private var avatar: some View {
-        PhotosPicker(selection: $picker, matching: .images, photoLibrary: .shared()) {
+        Button {
+            DS.tick()
+            showAvatar = true
+        } label: {
             ZStack(alignment: .bottomTrailing) {
-                Group {
-                    if let image = store.avatar {
-                        Image(uiImage: image).resizable().scaledToFill()
-                    } else {
-                        LinearGradient(colors: [STVTheme.accent.opacity(0.85), STVTheme.accent.opacity(0.35)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .overlay(
-                                Text(String(store.nickname.prefix(1)))
-                                    .dsFont(26, .heavy, relativeTo: .title)
-                                    .foregroundStyle(STVTheme.onAccent)
-                            )
-                    }
-                }
-                .frame(width: 64, height: 64)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(STVTheme.cardBorder, lineWidth: 0.8))
-
+                AvatarView(size: 70)
                 Image(systemName: "camera.fill")
-                    .font(.stv(10, weight: .semibold))
-                    .foregroundStyle(STVTheme.onAccent)
-                    .frame(width: 22, height: 22)
-                    .background(STVTheme.accent, in: Circle())
-                    .overlay(Circle().stroke(STVTheme.card, lineWidth: 2))
+                    .font(.stv(9, weight: .semibold))
+                    .foregroundStyle(STVTheme.accentOnPrimary)
+                    .frame(width: 21, height: 21)
+                    .background(STVTheme.accentPrimary, in: Circle())
+                    .overlay(Circle().stroke(STVTheme.bgCard, lineWidth: 2))
             }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("更换头像")
         .accessibilityIdentifier("profile.avatar")
         .contextMenu {
+            Button("编辑头像") { showAvatar = true }
             if store.avatar != nil {
-                Button("移除头像", role: .destructive) { store.removeAvatar() }
+                Button("恢复默认头像", role: .destructive) { store.removeAvatar() }
             }
-            Button("从相册选择") { picker = nil }
+        }
+    }
+
+    // MARK: Tags
+
+    private var tagsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(store.tags, id: \.self) { tag in
+                    Text(tag)
+                        .font(.stv(11, weight: .medium))
+                        .foregroundStyle(STVTheme.textPrimary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(STVTheme.glassBackground, in: Capsule())
+                        .overlay(Capsule().stroke(STVTheme.borderSubtle, lineWidth: 0.6))
+                }
+                Button {
+                    DS.tick()
+                    showTags = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "plus")
+                            .font(.stv(9, weight: .bold))
+                        Text(store.tags.isEmpty ? "添加标签" : "编辑")
+                            .font(.stv(11, weight: .medium))
+                    }
+                    .foregroundStyle(STVTheme.textTertiary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(STVTheme.glassBackground, in: Capsule())
+                    .overlay(Capsule().stroke(STVTheme.borderSubtle, lineWidth: 0.6))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("profile.tags")
+            }
+            .padding(.vertical, 1)
+        }
+        .frame(maxWidth: 260, alignment: .leading)
+    }
+}
+
+/// 个性标签编辑：新增 / 改名 / 删除，1～12 字、自动去重。
+struct TagsEditorSheet: View {
+    @ObservedObject private var store = LocalProfileStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @State private var editing: String?
+    @State private var toast: String?
+
+    private var canAdd: Bool {
+        let v = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !v.isEmpty && v.count <= LocalProfileStore.tagLimit
+            && !store.tags.contains(v) && store.tags.count < LocalProfileStore.maxTags
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 8) {
+                        TextField(editing == nil ? "新标签（1～12 字）" : "修改标签", text: $draft)
+                            .font(.stv(15))
+                            .foregroundStyle(STVTheme.textPrimary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 42)
+                            .background(STVTheme.glassBackground, in: Capsule())
+                            .onSubmit { commit() }
+                        Button {
+                            commit()
+                        } label: {
+                            Text(editing == nil ? "添加" : "保存")
+                                .font(.stv(14, weight: .semibold))
+                                .foregroundStyle(canAdd ? STVTheme.accentOnPrimary : STVTheme.textTertiary)
+                                .padding(.horizontal, 14)
+                                .frame(height: 42)
+                                .background(canAdd ? STVTheme.accentPrimary : STVTheme.glassBackground, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canAdd)
+                    }
+
+                    if store.tags.isEmpty {
+                        Text("还没有标签。标签会显示在昵称下方，最多 \(LocalProfileStore.maxTags) 个。")
+                            .font(.stv(12))
+                            .foregroundStyle(STVTheme.textTertiary)
+                            .padding(.horizontal, 4)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(store.tags, id: \.self) { tag in
+                                HStack(spacing: 10) {
+                                    Text(tag)
+                                        .font(.stv(15))
+                                        .foregroundStyle(STVTheme.textPrimary)
+                                    Spacer(minLength: 0)
+                                    Button {
+                                        editing = tag
+                                        draft = tag
+                                    } label: {
+                                        Text("改名")
+                                            .font(.stv(12, weight: .medium))
+                                            .foregroundStyle(STVTheme.accentPrimary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    Button(role: .destructive) {
+                                        store.removeTag(tag)
+                                        if editing == tag { editing = nil; draft = "" }
+                                        toast = "已删除"
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.stv(12, weight: .medium))
+                                            .foregroundStyle(STVTheme.danger)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.vertical, 11)
+                                .padding(.horizontal, 14)
+                                if tag != store.tags.last {
+                                    Divider().overlay(STVTheme.divider).padding(.leading, 14)
+                                }
+                            }
+                        }
+                        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+                    }
+                }
+                .padding(16)
+            }
+            .background(STVTheme.bgPrimary.ignoresSafeArea())
+            .navigationTitle("个性标签")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { dismiss() } }
+            }
+        }
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
+    }
+
+    private func commit() {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let editing {
+            if store.updateTag(editing, to: value) {
+                self.editing = nil
+                draft = ""
+                toast = "已保存"
+            } else {
+                toast = "标签重复或超长"
+            }
+        } else {
+            if store.addTag(value) {
+                draft = ""
+                toast = "已添加"
+            } else {
+                toast = "标签重复或超长"
+            }
         }
     }
 }
@@ -217,10 +410,6 @@ struct PlatformAccountsCard: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Text("已使用 \(store.daysUsed) 天")
-                    .dsFont(11, relativeTo: .caption2)
-                    .foregroundStyle(STVTheme.tertiary)
-                    .lineLimit(1)
                 Image(systemName: "chevron.right")
                     .font(.stv(13, weight: .semibold))
                     .foregroundStyle(STVTheme.tertiary)

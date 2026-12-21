@@ -170,6 +170,33 @@ enum STVTheme {
     static let favoriteLine = rgba(light: (230, 57, 132, 0.32), dark: (255, 95, 168, 0.42))
     static func rankColor(_ r: Int) -> Color { r == 1 ? gold : r == 2 ? silver : r == 3 ? bronze : tertiary }
 
+    // MARK: 语义色 Token（新代码只引用这一层，命名按用途而不是颜色）
+    /// 页面底色 / 分区底色 / 卡片 / 更高一层的浮起面。
+    static var bgPrimary: Color { bg }
+    static var bgSecondary: Color { surface }
+    static var bgCard: Color { card }
+    static var bgElevated: Color { elevated }
+    /// 三级文字：主文案 / 说明 / 次要提示。
+    static var textPrimary: Color { text }
+    static var textSecondary: Color { secondary }
+    static var textTertiary: Color { tertiary }
+    /// 黄绿色高亮与其上的前景色。
+    static var accentPrimary: Color { accent }
+    static var accentOnPrimary: Color { onAccent }
+    /// 细描边 / 分割线。
+    static var borderSubtle: Color { cardBorder }
+    static var divider: Color { hairline }
+    /// 自定义背景的压暗遮罩（叠在图片上）。
+    static var overlayDim: Color { dim }
+    /// 状态色。
+    static let danger = rgba(light: (214, 58, 58, 1), dark: (255, 107, 107, 1))
+    static let dangerSoft = rgba(light: (214, 58, 58, 0.11), dark: (255, 107, 107, 0.16))
+    static var warning: Color { accentWarm }
+    static var success: Color { ok }
+    /// 玻璃面：侧栏 / 底栏 / 弹窗的填充与描边。
+    static var glassBackground: Color { glass }
+    static var glassBorderLine: Color { glassBorder }
+
     private static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
         Color(UIColor { t in
             let c = t.userInterfaceStyle == .dark ? dark : light
