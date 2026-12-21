@@ -34,6 +34,7 @@ struct PlatformHomeView: View {
     @State private var didBootstrap = false
     @State private var signedIn = false
     @State private var showLogin = false
+    @State private var showMe = false
 
     init(platform: DiscoverPlatform,
          search: PlatformSearchModel = PlatformSearchModel(),
@@ -150,8 +151,29 @@ struct PlatformHomeView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if platform.supportsCookieLogin && MyDouyinCoreBuiltin.isLinked {
+                    Button {
+                        DS.tick()
+                        showMe = true
+                    } label: {
+                        Text("我的")
+                            .font(.stv(14, weight: .regular))
+                            .foregroundStyle(STVTheme.text)
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(STVTheme.glass, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("platform.me")
+                }
             }
             .padding(.horizontal, 16)
+        }
+        .sheet(isPresented: $showMe) {
+            PlatformMeSheet(platform: platform, signedIn: signedIn) {
+                showMe = false
+                showLogin = true
+            }
         }
     }
 
@@ -256,5 +278,66 @@ struct PlatformHomeView: View {
                 }
             }
         }
+    }
+}
+
+
+/// 频道末尾的「我的」：显示该平台在本机的登录状态，并提供登录 / 重新登录入口。
+struct PlatformMeSheet: View {
+    let platform: DiscoverPlatform
+    let signedIn: Bool
+    var onLogin: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: platform.symbol)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(STVTheme.accentOnPrimary)
+                        .frame(width: 44, height: 44)
+                        .background(STVTheme.accentPrimary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(platform.name).font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(STVTheme.textPrimary)
+                        HStack(spacing: 4) {
+                            Circle().fill(signedIn ? STVTheme.success : STVTheme.textTertiary)
+                                .frame(width: 6, height: 6)
+                            Text(signedIn ? "已登录" : "未登录")
+                                .font(.system(size: 12)).foregroundStyle(STVTheme.textSecondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(STVTheme.borderSubtle, lineWidth: 0.7))
+
+                Button {
+                    onLogin()
+                } label: {
+                    Text(signedIn ? "重新登录" : "登录\(platform.name)")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(STVTheme.accentOnPrimary)
+                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .background(STVTheme.accentPrimary, in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Text("登录信息只保存在本机，并会随 .idjbackup 一起备份。")
+                    .font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
+                Spacer()
+            }
+            .padding(16)
+            .background(STVTheme.bgSecondary.ignoresSafeArea())
+            .navigationTitle("我的")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { dismiss() } }
+            }
+        }
+        .presentationDetents([.height(340), .medium])
     }
 }

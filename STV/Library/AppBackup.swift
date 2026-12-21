@@ -307,6 +307,14 @@ enum AppBackup {
         var configTombstones: [String: [String: Int64]]? = nil
         /// 成就徽章：解锁记录、连续天数、佩戴选择与行为标记。
         var achievements: AchievementArchive? = nil
+        /// 本机账号的展示信息：昵称、个性签名、头像形状与头像框（头像图片本身不进备份）。
+        struct ProfileData: Codable {
+            var nickname: String? = nil
+            var signature: String? = nil
+            var avatarShape: String? = nil
+            var avatarFrame: String? = nil
+        }
+        var profile: ProfileData? = nil
     }
 
     struct RestoreSummary: Equatable {
@@ -1249,7 +1257,13 @@ enum AppBackup {
             // 导出持久化的黄果开关（与 Android「显示成人片源」对应），不混入本次会话的面容解锁状态。
             adultUnlocked: gate.huangguo,
             adStripEnabled: HLSAdFilter.enabled,
-            achievements: AchievementCenter.shared.exportArchive()
+            achievements: AchievementCenter.shared.exportArchive(),
+            profile: PortableData.ProfileData(
+                nickname: LocalProfileStore.shared.nickname,
+                signature: LocalProfileStore.shared.signature,
+                avatarShape: LocalProfileStore.shared.avatarShape.rawValue,
+                avatarFrame: LocalProfileStore.shared.avatarFrame.rawValue
+            )
         )
     }
 
@@ -1260,6 +1274,17 @@ enum AppBackup {
         // 0. 成就徽章：并入还原，避免换机丢徽章
         if let archive = portable.achievements {
             AchievementCenter.shared.importArchive(archive)
+        }
+        // 0b. 本机账号展示信息（昵称 / 个性签名 / 头像形状 / 头像框）
+        if let profile = portable.profile {
+            if let name = profile.nickname, !name.isEmpty { LocalProfileStore.shared.rename(name) }
+            if let sig = profile.signature { LocalProfileStore.shared.setSignature(sig) }
+            if let shape = profile.avatarShape.flatMap(AvatarShape.init(rawValue:)) {
+                LocalProfileStore.shared.avatarShape = shape
+            }
+            if let frame = profile.avatarFrame.flatMap(AvatarFrame.init(rawValue:)) {
+                LocalProfileStore.shared.avatarFrame = frame
+            }
         }
 
         // 1. Watch progress + LWW deletion tombstones

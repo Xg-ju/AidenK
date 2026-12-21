@@ -35,8 +35,20 @@ final class LocalProfileStore: ObservableObject {
     @Published private(set) var tags: [String]
 
     static let shapeKey = "avatarShape"
+
+    /// 头像框（代码框 / 预留插画框），持久化在 UserDefaults。
+    @Published var avatarFrame: AvatarFrame {
+        didSet {
+            UserDefaults.standard.set(avatarFrame.rawValue, forKey: Self.frameKey)
+            if avatarFrame != .none { AchievementCenter.shared.note("decor.frame") }
+        }
+    }
+
+    static let frameKey = "stv.profile.avatarFrame"
     private static let tagsKey = "stv.profile.tags"
     static let maxTags = 8
+    /// 个性签名长度上限（30～50 字之间取 40）。
+    static let signatureLimit = 40
     static let tagLimit = 12
 
     private static var fileURL: URL? {
@@ -49,6 +61,8 @@ final class LocalProfileStore: ObservableObject {
         signature = UserDefaults.standard.string(forKey: Self.signatureKey) ?? ""
         avatarShape = UserDefaults.standard.string(forKey: Self.shapeKey)
             .flatMap(AvatarShape.init(rawValue:)) ?? .circle
+        avatarFrame = UserDefaults.standard.string(forKey: Self.frameKey)
+            .flatMap(AvatarFrame.init(rawValue:)) ?? .solid
         tags = (UserDefaults.standard.array(forKey: Self.tagsKey) as? [String]) ?? []
         if let saved = UserDefaults.standard.object(forKey: Self.firstLaunchKey) as? Date {
             firstLaunch = saved
@@ -71,7 +85,8 @@ final class LocalProfileStore: ObservableObject {
     }
 
     func setSignature(_ value: String) {
-        signature = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        signature = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.signatureLimit))
+        if !signature.isEmpty { AchievementCenter.shared.note("identity.signature") }
     }
 
     // MARK: 个性标签
@@ -130,55 +145,34 @@ final class LocalProfileStore: ObservableObject {
 /// 「我的」顶部账号卡：头像（可裁剪 + 换形状）→ 昵称 → 个性标签 → 使用天数。
 struct ProfileAccountSection: View {
     @ObservedObject private var store = LocalProfileStore.shared
+    @ObservedObject private var center = AchievementCenter.shared
+    @Environment(\.layoutMetrics) private var layout
     @State private var editingName = false
+    @State private var editingSignature = false
     @State private var draftName = ""
+    @State private var draftSignature = ""
     @State private var showAvatar = false
-    @State private var showTags = false
     @State private var toast: String?
 
+    private var wide: Bool { layout.tier != .compact }
+
     var body: some View {
-        VStack(spacing: 10) {
-          HStack(alignment: .top, spacing: 14) {
-            avatar
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 6) {
-                    Text(store.nickname)
-                        .dsFont(19, .bold, relativeTo: .title3)
-                        .foregroundStyle(STVTheme.textPrimary)
-                        .lineLimit(1)
-                    Button {
-                        draftName = store.nickname
-                        editingName = true
-                    } label: {
-                        Image(systemName: "pencil")
-                            .font(.stv(11, weight: .semibold))
-                            .foregroundStyle(STVTheme.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("修改昵称")
+        Group {
+            if wide {
+                HStack(alignment: .center, spacing: 18) {
+                    identity
+                    Spacer(minLength: 12)
+                    AchievementCardRow().frame(maxWidth: 300)
                 }
-
-                tagsRow
-                PinnedBadgesRow()
-
-                HStack(spacing: 6) {
-                    Text("已使用 \(store.daysUsed) 天")
-                        .font(.stv(10, weight: .semibold))
-                        .foregroundStyle(STVTheme.accentPrimary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(STVTheme.accentSoft, in: Capsule())
-                    Text("本机账号")
-                        .font(.stv(10))
-                        .foregroundStyle(STVTheme.textTertiary)
-                        .lineLimit(1)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    identity
+                    AchievementCardRow()
                 }
             }
-            Spacer(minLength: 0)
-          }
-          AchievementCardRow()
         }
         .padding(14)
+        .frame(maxWidth: wide ? 760 : .infinity, alignment: .leading)
         .dsCard(24)
         .padding(.horizontal, 16)
         .alert("修改昵称", isPresented: $editingName) {
@@ -186,14 +180,138 @@ struct ProfileAccountSection: View {
             Button("取消", role: .cancel) {}
             Button("保存") { store.rename(draftName) }
         }
-        .sheet(isPresented: $showAvatar) {
-            AvatarEditorSheet()
-        }
-        .sheet(isPresented: $showTags) {
-            TagsEditorSheet()
-        }
+        .sheet(isPresented: $showAvatar) { AvatarEditorSheet() }
+        .sheet(isPresented: $editingSignature) { signatureSheet }
         .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
         .accessibilityIdentifier("profile.account")
+    }
+
+    // MARK: 左半：头像 + 昵称 + 签名 + 天数
+
+    private var identity: some View {
+        HStack(alignment: .center, spacing: 14) {
+            avatar
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(store.nickname)
+                        .dsFont(21, .heavy, relativeTo: .title2)
+                        .foregroundStyle(STVTheme.textPrimary)
+                        .lineLimit(1)
+                    Button {
+                        draftName = store.nickname
+                        editingName = true
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.stv(9, weight: .bold))
+                            .foregroundStyle(STVTheme.textSecondary)
+                            .frame(width: 20, height: 20)
+                            .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("修改昵称")
+
+                    HStack(spacing: 3) {
+                        Circle().fill(STVTheme.success).frame(width: 5, height: 5)
+                        Text("本机账号").font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(STVTheme.textSecondary)
+                    }
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(STVTheme.glassBackground, in: Capsule())
+                }
+
+                signatureLine
+
+                HStack(spacing: 6) {
+                    statChip(icon: "calendar", text: "已使用 \(store.daysUsed) 天")
+                    if center.streakDays > 1 {
+                        statChip(icon: "flame.fill", text: "连续 \(center.streakDays) 天")
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func statChip(icon: String, text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 9, weight: .semibold))
+            Text(text).font(.system(size: 10, weight: .semibold))
+        }
+        .foregroundStyle(STVTheme.accentPrimary)
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(STVTheme.accentSoft, in: Capsule())
+    }
+
+    /// 个性签名：普通次要文本（占位弱化），最多两行，无胶囊无边框。
+    private var signatureLine: some View {
+        Button {
+            DS.tick()
+            draftSignature = store.signature
+            editingSignature = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(STVTheme.textTertiary)
+                Text(store.signature.isEmpty ? "点击添加个性签名..." : store.signature)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(store.signature.isEmpty ? STVTheme.textTertiary : STVTheme.textSecondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("profile.signature")
+    }
+
+    private var signatureSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("个性签名（最多 \(LocalProfileStore.signatureLimit) 字）", text: $draftSignature, axis: .vertical)
+                    .font(.system(size: 15))
+                    .lineLimit(1...4)
+                    .padding(12)
+                    .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .onChange(of: draftSignature) { v in
+                        if v.count > LocalProfileStore.signatureLimit {
+                            draftSignature = String(v.prefix(LocalProfileStore.signatureLimit))
+                        }
+                    }
+                HStack {
+                    Text("\(draftSignature.count)/\(LocalProfileStore.signatureLimit)")
+                        .font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
+                    Spacer()
+                    if !draftSignature.isEmpty {
+                        Button("清空") { draftSignature = "" }
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(STVTheme.danger)
+                    }
+                }
+                Text("签名会显示在昵称下方，并跟账号一起进 .idjbackup 备份。")
+                    .font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
+                Spacer()
+            }
+            .padding(16)
+            .background(STVTheme.bgPrimary.ignoresSafeArea())
+            .navigationTitle("个性签名")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("取消") { editingSignature = false } }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("保存") {
+                        store.setSignature(draftSignature)
+                        AchievementCenter.shared.note("identity.signature")
+                        editingSignature = false
+                        toast = store.signature.isEmpty ? "已清空签名" : "签名已保存"
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 
     // MARK: Avatar
@@ -204,13 +322,14 @@ struct ProfileAccountSection: View {
             showAvatar = true
         } label: {
             ZStack(alignment: .bottomTrailing) {
-                AvatarView(size: 70)
+                AvatarView(size: 72)
                 Image(systemName: "camera.fill")
-                    .font(.stv(9, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(STVTheme.accentOnPrimary)
-                    .frame(width: 21, height: 21)
+                    .frame(width: 20, height: 20)
                     .background(STVTheme.accentPrimary, in: Circle())
-                    .overlay(Circle().stroke(STVTheme.bgCard, lineWidth: 2))
+                    .overlay(Circle().stroke(STVTheme.bgCard, lineWidth: 1.6))
+                    .offset(x: -2, y: -2)
             }
         }
         .buttonStyle(.plain)
@@ -222,45 +341,6 @@ struct ProfileAccountSection: View {
                 Button("恢复默认头像", role: .destructive) { store.removeAvatar() }
             }
         }
-    }
-
-    // MARK: Tags
-
-    private var tagsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(store.tags, id: \.self) { tag in
-                    Text(tag)
-                        .font(.stv(11, weight: .medium))
-                        .foregroundStyle(STVTheme.textPrimary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(STVTheme.glassBackground, in: Capsule())
-                        .overlay(Capsule().stroke(STVTheme.borderSubtle, lineWidth: 0.6))
-                }
-                Button {
-                    DS.tick()
-                    showTags = true
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "plus")
-                            .font(.stv(9, weight: .bold))
-                        Text(store.tags.isEmpty ? "添加标签" : "编辑")
-                            .font(.stv(11, weight: .medium))
-                    }
-                    .foregroundStyle(STVTheme.textTertiary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(STVTheme.glassBackground, in: Capsule())
-                    .overlay(Capsule().stroke(STVTheme.borderSubtle, lineWidth: 0.6))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("profile.tags")
-            }
-            .padding(.vertical, 1)
-        }
-        .frame(maxWidth: 260, alignment: .leading)
     }
 }
 

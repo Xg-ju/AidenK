@@ -376,7 +376,7 @@ private struct ProfileAppearanceSection: View {
                 .foregroundStyle(STVTheme.secondary)
                 .padding(.horizontal, 20)
 
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 HStack(spacing: 10) {
                     ForEach(AppVisualTheme.allCases) { option in
                         themeTile(option)
@@ -389,120 +389,76 @@ private struct ProfileAppearanceSection: View {
                     label: \.title,
                     idPrefix: "profile.appearance"
                 )
-
-                VStack(spacing: 8) {
-                    Button {
-                        DS.tick()
-                        showFonts = true
-                    } label: {
-                        appearanceRow(icon: "textformat", title: "自定义字体", value: fonts.selectedID ?? "系统字体")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("profile.fonts")
-                    .sheet(isPresented: $showFonts) {
-                        NavigationStack {
-                            ScrollView {
-                                AppFontSettingsView()
-                            }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("自定义字体")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) {
-                                    Button("完成") { showFonts = false }
-                                }
-                            }
-                        }
-                        .presentationDetents([.medium, .large])
-                    }
-
-                    Divider()
-                        .overlay(STVTheme.cardBorder)
-
-                    Button {
-                        DS.tick()
-                        showBackground = true
-                    } label: {
-                        appearanceRow(icon: "photo.on.rectangle.angled", title: "自定义背景",
-                                      value: AppBackgroundStore.shared.enabled ? "已开启" : "未开启")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("profile.background")
-                    .sheet(isPresented: $showBackground) {
-                        NavigationStack {
-                            ScrollView {
-                                AppBackgroundSettingsView()
-                                    .padding(16)
-                            }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("自定义背景")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) {
-                                    Button("完成") { showBackground = false }
-                                }
-                            }
-                        }
-                        .presentationDetents([.medium, .large])
-                    }
-
-                    Divider()
-                        .overlay(STVTheme.cardBorder)
-
-                    Button {
-                        DS.tick()
-                        showNav = true
-                    } label: {
-                        appearanceRow(icon: "sidebar.left", title: "导航设置",
-                                      value: nav.position.title)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("profile.navigation")
-                    .sheet(isPresented: $showNav) {
-                        NavigationStack {
-                            ScrollView {
-                                NavSettingsView()
-                            }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("导航设置")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) {
-                                    Button("完成") { showNav = false }
-                                }
-                            }
-                        }
-                        .presentationDetents([.medium, .large])
-                    }
-                }
             }
             .padding(14)
             .dsCard(20)
             .padding(.horizontal, 16)
+
+            // 与默认设置组（Telegram 频道 / 漫画 / 音乐与音源 / 下载管理）同一个容器和行样式。
+            DSSection {
+                DSRow("自定义字体", icon: "textformat",
+                      value: fonts.selectedID ?? "系统字体", chevron: true,
+                      action: {
+                    DS.tick()
+                    showFonts = true
+                })
+                .accessibilityIdentifier("profile.fonts")
+                .sheet(isPresented: $showFonts) {
+                    NavigationStack {
+                        ScrollView { AppFontSettingsView() }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("自定义字体")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showFonts = false } }
+                            }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+
+                DSRow("自定义背景", icon: "photo.on.rectangle.angled",
+                      value: AppBackgroundStore.shared.enabled ? "已开启" : "未开启", chevron: true,
+                      action: {
+                    DS.tick()
+                    showBackground = true
+                })
+                .accessibilityIdentifier("profile.background")
+                .sheet(isPresented: $showBackground) {
+                    NavigationStack {
+                        ScrollView { AppBackgroundSettingsView().padding(16) }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("自定义背景")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showBackground = false } }
+                            }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+
+                DSRow("导航设置", icon: "sidebar.left",
+                      subtitle: theme.visualTheme == .liquidGlass ? nil : "仅液态玻璃主题生效",
+                      value: nav.position.title, chevron: true,
+                      action: {
+                    DS.tick()
+                    showNav = true
+                })
+                .accessibilityIdentifier("profile.navigation")
+                .sheet(isPresented: $showNav) {
+                    NavigationStack {
+                        ScrollView { NavSettingsView() }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("导航设置")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showNav = false } }
+                            }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+            }
         }
     }
-
-    private func appearanceRow(icon: String, title: String, value: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.stv(15, weight: .medium))
-                .foregroundStyle(STVTheme.accent)
-            Text(title)
-                .dsFont(15, .medium, relativeTo: .subheadline)
-                .foregroundStyle(STVTheme.text)
-            Spacer(minLength: 8)
-            Text(value)
-                .dsFont(13, relativeTo: .footnote)
-                .foregroundStyle(STVTheme.tertiary)
-                .lineLimit(1)
-            Image(systemName: "chevron.right")
-                .font(.stv(12, weight: .semibold))
-                .foregroundStyle(STVTheme.tertiary)
-        }
-        .padding(.vertical, 13)
-        .contentShape(Rectangle())
-    }
-
 
     private func themeTile(_ option: AppVisualTheme) -> some View {
         let on = theme.visualTheme == option

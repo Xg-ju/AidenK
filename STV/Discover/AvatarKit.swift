@@ -2,11 +2,10 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-// MARK: - 头像形状
+// MARK: - 头像形状（11 种，均为单一闭合 Path）
 
-/// 头像显示形状。所有头像位置共用同一份配置（`LocalProfileStore.avatarShape`）。
 enum AvatarShape: String, CaseIterable, Identifiable {
-    case circle, rounded, square, cloud, bubble, hexagon
+    case circle, rounded, square, oval, flower, heart, star, hexagon, octagon, diamond, bubble
 
     var id: String { rawValue }
 
@@ -14,10 +13,15 @@ enum AvatarShape: String, CaseIterable, Identifiable {
         switch self {
         case .circle: return "圆形"
         case .rounded: return "圆角方形"
-        case .square: return "正方形"
-        case .cloud: return "云朵"
-        case .bubble: return "气泡"
+        case .square: return "方形"
+        case .oval: return "椭圆形"
+        case .flower: return "花朵形"
+        case .heart: return "爱心形"
+        case .star: return "星星形"
         case .hexagon: return "六边形"
+        case .octagon: return "八边形"
+        case .diamond: return "菱形"
+        case .bubble: return "气泡形"
         }
     }
 
@@ -26,113 +30,272 @@ enum AvatarShape: String, CaseIterable, Identifiable {
         case .circle: return "circle"
         case .rounded: return "app"
         case .square: return "square"
-        case .cloud: return "cloud"
-        case .bubble: return "bubble.left"
+        case .oval: return "oval"
+        case .flower: return "camera.macro"
+        case .heart: return "heart"
+        case .star: return "star"
         case .hexagon: return "hexagon"
+        case .octagon: return "octagon"
+        case .diamond: return "diamond"
+        case .bubble: return "bubble.left"
         }
     }
 }
 
-/// 真正的裁剪蒙版：每种形状都用 `Path` 画出来，`.clipShape` 直接切图，不是叠一张遮罩图。
+/// 头像裁剪蒙版：每种形状只产出一条闭合路径，描边时不会出现内部交叉线。
 struct AvatarMaskShape: Shape {
     var kind: AvatarShape
 
     func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let w = rect.width, h = rect.height
+        let cx = rect.midX, cy = rect.midY
+
         switch kind {
         case .circle:
-            return Path(ellipseIn: rect)
+            p.addEllipse(in: rect)
 
         case .rounded:
-            let r = min(rect.width, rect.height) * 0.28
-            return Path(roundedRect: rect, cornerRadius: r, style: .continuous)
+            p.addRoundedRect(in: rect, cornerSize: CGSize(width: min(w, h) * 0.28, height: min(w, h) * 0.28),
+                             style: .continuous)
 
         case .square:
-            return Path(rect)
+            p.addRect(rect)
+
+        case .oval:
+            p.addEllipse(in: rect.insetBy(dx: w * 0.04, dy: h * 0.13))
+
+        case .flower:
+            // 6 瓣：外半径与内半径交替，用二次贝塞尔连成平滑花边。
+            let petals = 6
+            let outer = min(w, h) * 0.5
+            let inner = outer * 0.72
+            for i in 0..<(petals * 2) {
+                let angle = -CGFloat.pi / 2 + CGFloat(i) * .pi / CGFloat(petals)
+                let r = i % 2 == 0 ? outer : inner
+                let pt = CGPoint(x: cx + cos(angle) * r, y: cy + sin(angle) * r)
+                if i == 0 {
+                    p.move(to: pt)
+                } else {
+                    let prevAngle = -CGFloat.pi / 2 + CGFloat(i - 1) * .pi / CGFloat(petals)
+                    let mid = (angle + prevAngle) / 2
+                    let controlR = (r + inner) / 2 * 1.12
+                    let control = CGPoint(x: cx + cos(mid) * controlR, y: cy + sin(mid) * controlR)
+                    p.addQuadCurve(to: pt, control: control)
+                }
+            }
+            p.closeSubpath()
+
+        case .heart:
+            p.move(to: CGPoint(x: cx, y: rect.maxY))
+            p.addCurve(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.29),
+                       control1: CGPoint(x: cx - w * 0.19, y: rect.maxY - h * 0.18),
+                       control2: CGPoint(x: rect.minX, y: rect.minY + h * 0.55))
+            p.addCurve(to: CGPoint(x: cx, y: rect.minY + h * 0.24),
+                       control1: CGPoint(x: rect.minX, y: rect.minY + h * 0.02),
+                       control2: CGPoint(x: cx - w * 0.12, y: rect.minY + h * 0.02))
+            p.addCurve(to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.29),
+                       control1: CGPoint(x: cx + w * 0.12, y: rect.minY + h * 0.02),
+                       control2: CGPoint(x: rect.maxX, y: rect.minY + h * 0.02))
+            p.addCurve(to: CGPoint(x: cx, y: rect.maxY),
+                       control1: CGPoint(x: rect.maxX, y: rect.minY + h * 0.55),
+                       control2: CGPoint(x: cx + w * 0.19, y: rect.maxY - h * 0.18))
+            p.closeSubpath()
+
+        case .star:
+            let outer = min(w, h) * 0.5
+            let inner = outer * 0.47
+            for i in 0..<10 {
+                let angle = -CGFloat.pi / 2 + CGFloat(i) * .pi / 5
+                let r = i % 2 == 0 ? outer : inner
+                let pt = CGPoint(x: cx + cos(angle) * r, y: cy + sin(angle) * r)
+                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            }
+            p.closeSubpath()
 
         case .hexagon:
-            let w = rect.width, h = rect.height
-            let cx = rect.midX, cy = rect.midY
-            let pts = [
-                CGPoint(x: cx, y: rect.minY),
-                CGPoint(x: rect.maxX, y: cy - h * 0.25),
-                CGPoint(x: rect.maxX, y: cy + h * 0.25),
-                CGPoint(x: cx, y: rect.maxY),
-                CGPoint(x: rect.minX, y: cy + h * 0.25),
-                CGPoint(x: rect.minX, y: cy - h * 0.25)
-            ]
-            _ = w
-            var p = Path()
-            p.move(to: pts[0])
-            for pt in pts.dropFirst() { p.addLine(to: pt) }
-            p.closeSubpath()
-            return p
+            polygon(&p, center: CGPoint(x: cx, y: cy), radius: min(w, h) * 0.5, sides: 6, rotation: -.pi / 2)
 
-        case .cloud:
-            // 三团云 + 底部圆角块，重叠部分按 nonzero 填充自动并成一片。
-            var p = Path()
-            let w = rect.width, h = rect.height
-            p.addEllipse(in: CGRect(x: rect.minX + w * 0.04, y: rect.minY + h * 0.36, width: w * 0.46, height: h * 0.46))
-            p.addEllipse(in: CGRect(x: rect.minX + w * 0.26, y: rect.minY + h * 0.16, width: w * 0.42, height: h * 0.46))
-            p.addEllipse(in: CGRect(x: rect.minX + w * 0.50, y: rect.minY + h * 0.34, width: w * 0.46, height: h * 0.46))
-            p.addRoundedRect(in: CGRect(x: rect.minX + w * 0.10, y: rect.minY + h * 0.50,
-                                        width: w * 0.80, height: h * 0.32),
-                             cornerSize: CGSize(width: w * 0.16, height: h * 0.16))
-            return p
+        case .octagon:
+            polygon(&p, center: CGPoint(x: cx, y: cy), radius: min(w, h) * 0.5, sides: 8, rotation: -.pi / 8)
+
+        case .diamond:
+            p.move(to: CGPoint(x: cx, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: cy))
+            p.addLine(to: CGPoint(x: cx, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX, y: cy))
+            p.closeSubpath()
 
         case .bubble:
-            let w = rect.width, h = rect.height
-            var p = Path(roundedRect: CGRect(x: rect.minX, y: rect.minY, width: w, height: h * 0.78),
-                         cornerRadius: min(w, h) * 0.30, style: .continuous)
-            var tail = Path()
-            tail.move(to: CGPoint(x: rect.minX + w * 0.22, y: rect.minY + h * 0.70))
-            tail.addLine(to: CGPoint(x: rect.minX + w * 0.16, y: rect.maxY))
-            tail.addLine(to: CGPoint(x: rect.minX + w * 0.46, y: rect.minY + h * 0.74))
-            tail.closeSubpath()
-            p.addPath(tail)
-            return p
+            // 尾巴和主体是一条闭合路径：绕到左下角时拐出去再回来。
+            let r = min(w, h) * 0.26
+            p.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+            p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r),
+                           control: CGPoint(x: rect.maxX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.66 - r))
+            p.addQuadCurve(to: CGPoint(x: rect.maxX - r, y: rect.minY + h * 0.66),
+                           control: CGPoint(x: rect.maxX, y: rect.minY + h * 0.66))
+            p.addLine(to: CGPoint(x: rect.minX + w * 0.46, y: rect.minY + h * 0.66))
+            p.addLine(to: CGPoint(x: rect.minX + w * 0.20, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX + w * 0.24, y: rect.minY + h * 0.66))
+            p.addLine(to: CGPoint(x: rect.minX + r, y: rect.minY + h * 0.66))
+            p.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.66 - r),
+                           control: CGPoint(x: rect.minX, y: rect.minY + h * 0.66))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+            p.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY),
+                           control: CGPoint(x: rect.minX, y: rect.minY))
+            p.closeSubpath()
         }
+
+        return p
+    }
+
+    private func polygon(_ p: inout Path, center: CGPoint, radius: CGFloat, sides: Int, rotation: CGFloat) {
+        for i in 0..<sides {
+            let angle = rotation + CGFloat(i) * 2 * .pi / CGFloat(sides)
+            let pt = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        p.closeSubpath()
+    }
+}
+
+// MARK: - 头像框
+
+/// 头像框：轻量代码框为主，`resource` 留给后续插画框 / 动态框。
+enum AvatarFrame: String, CaseIterable, Identifiable {
+    case none, solid, dashed, double, gradient, corner
+    case floral, heart, star, hexagon
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: return "无边框"
+        case .solid: return "实线"
+        case .dashed: return "虚线"
+        case .double: return "双层"
+        case .gradient: return "渐变"
+        case .corner: return "角标"
+        case .floral: return "花朵框"
+        case .heart: return "爱心框"
+        case .star: return "星空框"
+        case .hexagon: return "六边框"
+        }
+    }
+
+    var kind: AvatarFrameKind { self == .none ? .code : .code }
+
+    /// 预留：插画框资源名（PNG/PDF），当前全部走代码。
+    var resource: String? { nil }
+
+    /// 小尺寸头像上只保留最简样式。
+    func simplified(for size: CGFloat) -> AvatarFrame {
+        guard size < 40 else { return self }
+        switch self {
+        case .double, .corner, .gradient: return .solid
+        case .floral, .heart, .star, .hexagon: return .solid
+        default: return self
+        }
+    }
+}
+
+enum AvatarFrameKind { case code, resource }
+
+/// 画在头像上方的框：描边贴合形状，装饰向外留一点空间。
+struct AvatarFrameLayer: View {
+    let frame: AvatarFrame
+    let shape: AvatarShape
+    let size: CGFloat
+
+    private var effective: AvatarFrame { frame.simplified(for: size) }
+    private var line: CGFloat { max(size * 0.018, 1) }
+
+    var body: some View {
+        Group {
+            switch effective {
+            case .none:
+                EmptyView()
+            case .solid:
+                AvatarMaskShape(kind: shape)
+                    .stroke(STVTheme.glassBorderLine, lineWidth: line)
+            case .dashed:
+                AvatarMaskShape(kind: shape)
+                    .stroke(STVTheme.accentLine,
+                            style: StrokeStyle(lineWidth: line, dash: [size * 0.08, size * 0.05]))
+            case .double:
+                ZStack {
+                    AvatarMaskShape(kind: shape).stroke(STVTheme.glassBorderLine, lineWidth: line)
+                    AvatarMaskShape(kind: shape).stroke(STVTheme.accentLine, lineWidth: line)
+                        .padding(size * 0.07)
+                }
+            case .gradient:
+                AvatarMaskShape(kind: shape)
+                    .stroke(AngularGradient(colors: [STVTheme.accentPrimary, STVTheme.gold,
+                                                     STVTheme.diamond, STVTheme.accentPrimary],
+                                            center: .center),
+                            lineWidth: line * 1.7)
+            case .corner:
+                ZStack {
+                    AvatarMaskShape(kind: shape).stroke(STVTheme.glassBorderLine, lineWidth: line)
+                    // 右下角小角标
+                    Circle()
+                        .fill(STVTheme.accentPrimary)
+                        .frame(width: size * 0.16, height: size * 0.16)
+                        .overlay(Image(systemName: "checkmark")
+                            .font(.system(size: size * 0.08, weight: .bold))
+                            .foregroundStyle(STVTheme.accentOnPrimary))
+                        .offset(x: size * 0.34, y: size * 0.34)
+                }
+            case .floral, .heart, .star, .hexagon:
+                let decorative: AvatarShape = effective == .floral ? .flower
+                    : effective == .heart ? .heart
+                    : effective == .star ? .star : .hexagon
+                ZStack {
+                    AvatarMaskShape(kind: shape).stroke(STVTheme.glassBorderLine, lineWidth: line)
+                    AvatarMaskShape(kind: decorative)
+                        .stroke(STVTheme.accentLine, lineWidth: line)
+                        .padding(-size * 0.06)
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
 // MARK: - 通用头像视图
 
-/// 所有头像位置都渲染这一个视图，形状 / 描边 / 阴影统一。
 struct AvatarView: View {
     @ObservedObject private var store = LocalProfileStore.shared
     var image: UIImage? = nil
     var nickname: String = ""
     var size: CGFloat = 64
-    /// 传了就覆盖全局形状（用于形状预览），不传就跟随设置。
     var shapeOverride: AvatarShape? = nil
+    var frameOverride: AvatarFrame? = nil
     var ring: Bool = true
 
     private var kind: AvatarShape { shapeOverride ?? store.avatarShape }
+    private var frame: AvatarFrame { frameOverride ?? store.avatarFrame }
     private var source: UIImage? { image ?? store.avatar }
     private var name: String { nickname.isEmpty ? store.nickname : nickname }
 
     var body: some View {
         Group {
             if let source {
-                Image(uiImage: source)
-                    .resizable()
-                    .scaledToFill()
+                Image(uiImage: source).resizable().scaledToFill()
             } else {
                 LinearGradient(colors: [STVTheme.accentPrimary.opacity(0.85), STVTheme.accentPrimary.opacity(0.35)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .overlay(
-                        Text(String(name.prefix(1)))
-                            .font(.stv(size * 0.4, weight: .heavy))
-                            .foregroundStyle(STVTheme.accentOnPrimary)
-                    )
+                    .overlay(Text(String(name.prefix(1)))
+                        .font(.system(size: size * 0.4, weight: .heavy))
+                        .foregroundStyle(STVTheme.accentOnPrimary))
             }
         }
         .frame(width: size, height: size)
         .clipShape(AvatarMaskShape(kind: kind), style: FillStyle(eoFill: false))
         .overlay {
-            if ring {
-                AvatarMaskShape(kind: kind)
-                    .stroke(STVTheme.glassBorderLine, lineWidth: 0.9)
-            }
+            if ring { AvatarFrameLayer(frame: frame == .none && ring ? .solid : frame, shape: kind, size: size) }
         }
         .shadow(color: STVTheme.shadowSoft, radius: 6, y: 2)
     }
@@ -140,7 +303,6 @@ struct AvatarView: View {
 
 // MARK: - 裁剪
 
-/// 裁剪面板：拖动移动、双指缩放，框内所见即最终头像。
 struct AvatarCropView: View {
     let source: UIImage
     let side: CGFloat
@@ -156,31 +318,30 @@ struct AvatarCropView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.9)
+            // 蒙版外压暗，蒙版内保留原亮度
+            Color.black.opacity(0.86)
             Image(uiImage: source)
                 .resizable()
                 .scaledToFill()
                 .frame(width: side, height: side)
                 .scaleEffect(scale)
                 .offset(offset)
+                .mask(AvatarMaskShape(kind: shape).fill(style: FillStyle(eoFill: false)))
         }
         .frame(width: side, height: side)
-        .clipShape(AvatarMaskShape(kind: shape), style: FillStyle(eoFill: false))
-        .overlay(AvatarMaskShape(kind: shape).stroke(STVTheme.accentLine, lineWidth: 1.4))
+        .overlay(AvatarMaskShape(kind: shape).stroke(STVTheme.accentLine, lineWidth: 1.2))
         .contentShape(Rectangle())
         .gesture(
             DragGesture()
-                .onChanged { value in
-                    offset = CGSize(width: startOffset.width + value.translation.width,
-                                    height: startOffset.height + value.translation.height)
+                .onChanged { v in
+                    offset = CGSize(width: startOffset.width + v.translation.width,
+                                    height: startOffset.height + v.translation.height)
                 }
                 .onEnded { _ in startOffset = offset }
         )
         .simultaneousGesture(
             MagnificationGesture()
-                .onChanged { value in
-                    scale = min(max(startScale * value, minScale), maxScale)
-                }
+                .onChanged { v in scale = min(max(startScale * v, minScale), maxScale) }
                 .onEnded { _ in startScale = scale }
         )
         .onAppear {
@@ -189,7 +350,6 @@ struct AvatarCropView: View {
         }
     }
 
-    /// 按当前缩放 / 位移把裁剪结果画成正方形图片（256pt @3x ≈ 768px）。
     @MainActor
     func rendered(pixel side: CGFloat = 768) -> UIImage? {
         let ratio = side / max(self.side, 1)
@@ -214,7 +374,6 @@ struct AvatarCropView: View {
 
 // MARK: - 头像编辑面板
 
-/// 「我的」→ 点头像：换图 → 拖动/缩放裁剪 → 落盘，顺带管形状。
 struct AvatarEditorSheet: View {
     @ObservedObject private var store = LocalProfileStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -225,6 +384,7 @@ struct AvatarEditorSheet: View {
     @State private var scale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var shape: AvatarShape = .circle
+    @State private var frame: AvatarFrame = .none
     @State private var toast: String?
 
     private var side: CGFloat { min(max(layout.width - 96, 200), 300) }
@@ -239,9 +399,7 @@ struct AvatarEditorSheet: View {
                         currentSection
                     }
                     shapeSection
-                    if working != nil {
-                        hint
-                    }
+                    frameSection
                 }
                 .padding(16)
             }
@@ -249,23 +407,24 @@ struct AvatarEditorSheet: View {
             .navigationTitle("头像")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { dismiss() }
-                }
+                ToolbarItem(placement: .navigationBarLeading) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if working != nil {
-                        Button("完成") { commitCrop() }
-                            .fontWeight(.semibold)
+                        Button("完成") { commitCrop() }.fontWeight(.semibold)
                     } else {
                         Button("完成") {
                             store.avatarShape = shape
+                            store.avatarFrame = frame
                             dismiss()
                         }
                     }
                 }
             }
         }
-        .onAppear { shape = store.avatarShape }
+        .onAppear {
+            shape = store.avatarShape
+            frame = store.avatarFrame
+        }
         .onChange(of: pickerItem) { item in
             guard let item else { return }
             Task {
@@ -273,6 +432,7 @@ struct AvatarEditorSheet: View {
                 if let data, let image = UIImage(data: data)?.normalizedUp() {
                     await MainActor.run {
                         working = image
+                        // 换图重置位置与缩放，但保留形状/头像框
                         scale = 1
                         offset = .zero
                         pickerItem = nil
@@ -285,14 +445,16 @@ struct AvatarEditorSheet: View {
         .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
     }
 
-    // MARK: Pieces
-
     private var currentSection: some View {
         VStack(spacing: 14) {
-            AvatarView(size: 108, shapeOverride: shape)
+            ZStack {
+                AvatarView(size: 108, shapeOverride: shape, frameOverride: frame, ring: false)
+                AvatarFrameLayer(frame: frame, shape: shape, size: 108)
+                    .frame(width: 108, height: 108)
+            }
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
-                Text(store.avatar == nil ? "从相册选择头像" : "更换头像")
-                    .font(.stv(15, weight: .semibold))
+                Text(store.avatar == nil ? "从相册选择头像" : "更换图片 / 更换头像")
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(STVTheme.accentOnPrimary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 46)
@@ -306,7 +468,7 @@ struct AvatarEditorSheet: View {
                     toast = "已恢复默认头像"
                 } label: {
                     Text("恢复默认头像")
-                        .font(.stv(14, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(STVTheme.danger)
                         .frame(maxWidth: .infinity)
                         .frame(height: 42)
@@ -324,17 +486,14 @@ struct AvatarEditorSheet: View {
             AvatarCropView(source: image, side: side, shape: shape, scale: $scale, offset: $offset)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             HStack(spacing: 10) {
-                Text("缩放").font(.stv(12)).foregroundStyle(STVTheme.textSecondary)
-                Slider(value: $scale, in: 1...4)
-                    .tint(STVTheme.accentPrimary)
+                Text("缩放").font(.system(size: 12)).foregroundStyle(STVTheme.textSecondary)
+                Slider(value: $scale, in: 1...4).tint(STVTheme.accentPrimary)
                 Button {
                     DS.tick()
                     scale = 1
                     offset = .zero
                 } label: {
-                    Text("重置")
-                        .font(.stv(12, weight: .semibold))
-                        .foregroundStyle(STVTheme.accentPrimary)
+                    Text("重置").font(.system(size: 12, weight: .semibold)).foregroundStyle(STVTheme.accentPrimary)
                 }
                 .buttonStyle(.plain)
             }
@@ -343,18 +502,16 @@ struct AvatarEditorSheet: View {
 
     private var shapeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("头像形状")
-                .font(.stv(13, weight: .semibold))
-                .foregroundStyle(STVTheme.textSecondary)
+            Text("头像形状").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.textSecondary)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     ForEach(AvatarShape.allCases) { item in
                         Button {
                             DS.tick()
                             withAnimation(DS.motion(DS.select, reduce: false)) { shape = item }
                         } label: {
-                            VStack(spacing: 6) {
-                                AvatarView(size: 52, shapeOverride: item, ring: false)
+                            VStack(spacing: 5) {
+                                AvatarView(size: 44, shapeOverride: item, frameOverride: .none, ring: false)
                                     .overlay {
                                         if shape == item {
                                             AvatarMaskShape(kind: item)
@@ -362,7 +519,7 @@ struct AvatarEditorSheet: View {
                                         }
                                     }
                                 Text(item.title)
-                                    .font(.stv(10, weight: shape == item ? .semibold : .regular))
+                                    .font(.system(size: 9, weight: shape == item ? .semibold : .regular))
                                     .foregroundStyle(shape == item ? STVTheme.accentPrimary : STVTheme.textTertiary)
                             }
                         }
@@ -371,34 +528,51 @@ struct AvatarEditorSheet: View {
                 }
                 .padding(.vertical, 4)
             }
-            Button {
-                DS.tick()
-                shape = .circle
-            } label: {
-                Text("恢复默认形状（圆形）")
-                    .font(.stv(12, weight: .medium))
-                    .foregroundStyle(STVTheme.textTertiary)
-            }
-            .buttonStyle(.plain)
         }
         .padding(12)
         .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
     }
 
-    private var hint: some View {
-        Text("拖动移动、双指缩放；框内看到的就是裁出来的头像。")
-            .font(.stv(11))
-            .foregroundStyle(STVTheme.textTertiary)
+    private var frameSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("头像框").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.textSecondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(AvatarFrame.allCases) { item in
+                        Button {
+                            DS.tick()
+                            withAnimation(DS.motion(DS.select, reduce: false)) { frame = item }
+                        } label: {
+                            VStack(spacing: 5) {
+                                ZStack {
+                                    AvatarView(size: 40, shapeOverride: shape, frameOverride: .none, ring: false)
+                                    AvatarFrameLayer(frame: item, shape: shape, size: 40)
+                                        .frame(width: 40, height: 40)
+                                }
+                                .frame(width: 46, height: 46)
+                                Text(item.title)
+                                    .font(.system(size: 9, weight: frame == item ? .semibold : .regular))
+                                    .foregroundStyle(frame == item ? STVTheme.accentPrimary : STVTheme.textTertiary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .padding(12)
+        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(STVTheme.borderSubtle, lineWidth: 0.7))
     }
-
-    // MARK: Actions
 
     private func commitCrop() {
         guard let working else { return }
         let crop = AvatarCropView(source: working, side: side, shape: shape, scale: $scale, offset: $offset)
         let image = crop.rendered() ?? working
         store.avatarShape = shape
+        store.avatarFrame = frame
         store.setAvatar(image)
         toast = "头像已更新"
         dismiss()
@@ -406,7 +580,6 @@ struct AvatarEditorSheet: View {
 }
 
 extension UIImage {
-    /// 相册图片可能带 EXIF 方向，先按方向画正，避免裁剪后头像躺着。
     func normalizedUp() -> UIImage {
         guard imageOrientation != .up else { return self }
         let format = UIGraphicsImageRendererFormat.default()

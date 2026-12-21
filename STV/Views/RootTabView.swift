@@ -170,14 +170,17 @@ struct RootTabView: View {
             let useNativeLiquidTabBar: Bool = {
                 #if compiler(>=6.2)
                 if #available(iOS 26.0, *) {
-                    return theme.visualTheme == .liquidGlass
+                    // 侧栏模式下必须由我们自己画固定左栏，不能再让系统接管底部 tab bar。
+                    return theme.visualTheme == .liquidGlass && nav.position != .sidebar
                 }
                 #endif
                 return false
             }()
             let showNav = RootTabNavVisibility.shouldShowNav(pathIsEmpty: paths[tab].isEmpty, atRoot: atRoot[tab])
-            let railEnabled = metrics.useRail && nav.position != .tabs
-            let railExpanded = railEnabled && !nav.collapsed
+            // 曜石手绘沿用原来那根 72pt 图标轨；液态玻璃才启用可展开/可调宽/可收起的侧栏。
+            let glassSidebar = theme.visualTheme == .liquidGlass
+            let railEnabled = metrics.useRail && (glassSidebar ? nav.position != .tabs : true)
+            let railExpanded = glassSidebar && railEnabled && !nav.collapsed
             let railExpandedWidth = nav.effectiveWidth(viewportWidth: viewport.width)
             let railWidth: CGFloat = railExpanded ? railExpandedWidth : metrics.railWidth
             let showRail = showNav && railEnabled && !useNativeLiquidTabBar
@@ -313,7 +316,7 @@ struct RootTabView: View {
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: showRail)
                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: railExpanded)
                     }
-                    if !useNativeLiquidTabBar && !metrics.useRail && nav.position == .sidebar {
+                    if !useNativeLiquidTabBar && !metrics.useRail && theme.visualTheme == .liquidGlass && nav.position == .sidebar {
                         compactSidebar(navItems: navItems, viewport: viewport)
                     }
                 }
@@ -406,8 +409,9 @@ struct RootTabView: View {
     @ViewBuilder
     private func customTabContainer(metrics: LayoutMetrics) -> some View {
         // Deterministic lazy-mounted tab container for iOS 16–25, Doodle theme, and wide-screen rail mode.
-        let railEnabled = metrics.useRail && nav.position != .tabs
-        let railWidth: CGFloat = (railEnabled && !nav.collapsed)
+        let glassSidebar = theme.visualTheme == .liquidGlass
+        let railEnabled = metrics.useRail && (glassSidebar ? nav.position != .tabs : true)
+        let railWidth: CGFloat = (glassSidebar && railEnabled && !nav.collapsed)
             ? nav.effectiveWidth(viewportWidth: metrics.width)
             : metrics.railWidth
         let railInset: CGFloat = railEnabled ? railWidth : 0

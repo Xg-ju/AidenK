@@ -472,6 +472,17 @@ final class AchievementCenter: ObservableObject {
 
 // MARK: - 奖章视图
 
+extension BadgeSpec {
+    /// 造型规则：时间里程碑统一圆形奖章，趣味成就六边形，隐藏成就星形。
+    var displayShape: BadgeShapeKind {
+        switch category {
+        case .time: return .coin
+        case .fun: return .hexagon
+        case .hidden: return .star
+        }
+    }
+}
+
 struct BadgeMedal: View {
     let spec: BadgeSpec
     var size: CGFloat = 64
@@ -479,12 +490,13 @@ struct BadgeMedal: View {
     var showsLock: Bool = true
 
     private var tint: Color { spec.rarity.tint }
+    private var shape: BadgeShapeKind { spec.displayShape }
 
     var body: some View {
         ZStack {
-            BadgeShape(kind: spec.shape)
+            BadgeShape(kind: spec.displayShape)
                 .fill(fillStyle)
-            BadgeShape(kind: spec.shape)
+            BadgeShape(kind: spec.displayShape)
                 .stroke(lit ? tint.opacity(0.9) : STVTheme.borderSubtle,
                         lineWidth: lit ? max(size * 0.022, 1) : 1)
 
@@ -501,7 +513,7 @@ struct BadgeMedal: View {
         .frame(width: size, height: size)
         .overlay {
             if lit && spec.rarity == .legend {
-                BadgeShape(kind: spec.shape)
+                BadgeShape(kind: spec.displayShape)
                     .stroke(STVTheme.accentPrimary.opacity(0.5), lineWidth: 1)
                     .blur(radius: 3)
             }
@@ -595,7 +607,13 @@ struct AchievementsView: View {
     @State private var filter: BadgeCategory? = nil
     @State private var detail: BadgeSpec?
 
-    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 12)]
+    @Environment(\.layoutMetrics) private var layout
+
+    /// 手机 3 列，宽屏 4 列，避免文字被挤。
+    private var columns: [GridItem] {
+        let count = layout.tier == .compact ? 3 : 4
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
+    }
 
     private var items: [BadgeSpec] {
         BadgeSpec.all
@@ -622,7 +640,7 @@ struct AchievementsView: View {
                 }
                 .padding(16)
             }
-            .background(STVTheme.bgPrimary.ignoresSafeArea())
+            .background(STVTheme.bgSecondary.ignoresSafeArea())
             .navigationTitle("成就徽章")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -701,6 +719,28 @@ struct AchievementsView: View {
         .buttonStyle(.plain)
     }
 
+    @ViewBuilder
+    private func statusLine(spec: BadgeSpec, lit: Bool, date: Date?) -> some View {
+        if lit, let date {
+            Text(date.formatted(.dateTime.month().day()))
+                .font(.system(size: 9))
+                .foregroundStyle(STVTheme.textTertiary)
+        } else if !lit, spec.hidden {
+            Text("神秘徽章")
+                .font(.system(size: 9))
+                .foregroundStyle(STVTheme.textTertiary)
+                .blur(radius: 0.4)
+        } else if !lit, spec.category == .time, let days = spec.days {
+            Text("差 \(max(days - center.daysUsed, 0)) 天")
+                .font(.system(size: 9))
+                .foregroundStyle(STVTheme.textTertiary)
+        } else if !lit {
+            Text(spec.rarity.title)
+                .font(.system(size: 9))
+                .foregroundStyle(STVTheme.textTertiary)
+        }
+    }
+
     private func badgeCell(_ spec: BadgeSpec) -> some View {
         let date = center.unlockedDate(spec.id)
         let lit = date != nil
@@ -709,31 +749,22 @@ struct AchievementsView: View {
             detail = spec
         } label: {
             VStack(spacing: 6) {
-                BadgeMedal(spec: spec, size: 62, lit: lit)
+                BadgeMedal(spec: spec, size: 58, lit: lit)
                 Text(lit || !spec.hidden ? spec.name : "???")
-                    .font(.stv(11, weight: lit ? .semibold : .regular))
+                    .font(.system(size: 11, weight: lit ? .semibold : .regular))
                     .foregroundStyle(lit ? STVTheme.textPrimary : STVTheme.textTertiary)
                     .lineLimit(1)
-                if !lit, let days = spec.days {
-                    Text("差 \(max(days - center.daysUsed, 0)) 天")
-                        .font(.stv(9))
-                        .foregroundStyle(STVTheme.textTertiary)
-                } else if lit, let date {
-                    Text(date.formatted(.dateTime.month().day()))
-                        .font(.stv(9))
-                        .foregroundStyle(STVTheme.textTertiary)
-                } else {
-                    Text(spec.rarity.title)
-                        .font(.stv(9))
-                        .foregroundStyle(STVTheme.textTertiary)
-                }
+                    .minimumScaleFactor(0.8)
+                statusLine(spec: spec, lit: lit, date: date)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(STVTheme.bgCard.opacity(lit ? 1 : 0.55),
+            .padding(.vertical, 9)
+            .padding(.horizontal, 4)
+            .background(STVTheme.bgCard.opacity(lit ? 1 : 0.6),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(lit ? spec.rarity.tint.opacity(0.35) : STVTheme.borderSubtle, lineWidth: 0.7))
+                .stroke(lit ? spec.rarity.tint.opacity(0.38) : STVTheme.borderSubtle,
+                        style: StrokeStyle(lineWidth: 0.7, dash: (!lit && spec.hidden) ? [3, 3] : [])))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("badge.\(spec.id)")
