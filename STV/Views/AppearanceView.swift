@@ -282,8 +282,9 @@ struct AppearanceView: View {
                 }
                 .padding(14)
                 Hairline().padding(.leading, 14)
-                DSRow("导入字体文件", subtitle: "支持 .ttf / .otf / .ttc，确认后全局生效",
-                      icon: "textformat", value: fonts.selectedID == nil ? "未导入" : "已用", chevron: true,
+                DSRow("导入字体文件", icon: "textformat",
+                      subtitle: "支持 .ttf / .otf / .ttc，确认后全局生效",
+                      value: fonts.selectedID == nil ? "未导入" : "已用", chevron: true,
                       action: { DS.tick(); showFontImport = true })
                     .sheet(isPresented: $showFontImport) {
                         NavigationStack {
