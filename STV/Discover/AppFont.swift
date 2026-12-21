@@ -185,6 +185,11 @@ extension AppFontStore {
     /// 给 UIKit 控件（导航栏标题、返回按钮、分段控件、搜索栏占位）同步字体。
     /// SwiftUI 的 `Text` 由 `Font.stv` 统一接管，这些是它管不到的 AppKit/UIKit 层。
     static func applyUIKitAppearance() {
+        // UIKit 外观代理必须在主线程改；字体选择一般发生在主线程，这里只是兜底。
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { AppFontStore.applyUIKitAppearance() }
+            return
+        }
         let family = activeFamily
         let navFont = family.map { uiFont(family: $0, size: 17, weight: .semibold) } ?? .systemFont(ofSize: 17, weight: .semibold)
         let largeFont = family.map { uiFont(family: $0, size: 34, weight: .bold) } ?? .systemFont(ofSize: 34, weight: .bold)
