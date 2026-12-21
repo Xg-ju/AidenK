@@ -358,14 +358,24 @@ final class AchievementCenter: ObservableObject {
         if !profile.tags.isEmpty { signals.insert("identity.tags") }
         if AppBackgroundStore.shared.enabled { signals.insert("decor.background") }
         if profile.avatarShape != .circle { signals.insert("decor.shape") }
-        if AppThemeStore.shared.appearance != .system { signals.insert("decor.appearance") }
+        // 直接读持久化值，避免跨 actor 访问 AppThemeStore。
+        if (UserDefaults.standard.string(forKey: "stv.theme.appearance") ?? "system") != "system" {
+            signals.insert("decor.appearance")
+        }
+    }
+
+    /// 收藏数从本机持久化取，避免触碰主线程隔离的 LibraryStore。
+    private func favoriteCount() -> Int {
+        guard let data = UserDefaults.standard.data(forKey: "stv.favorites"),
+              let items = try? JSONDecoder().decode([HGSeries].self, from: data) else { return 0 }
+        return items.count
     }
 
     private func condition(_ spec: BadgeSpec, now: Date = Date()) -> Bool {
         switch spec.id {
         case "streak7": return streakDays >= 7
         case "streak30": return streakDays >= 30
-        case "fav10": return LibraryStore.shared.favorites.count >= 10
+        case "fav10": return favoriteCount() >= 10
         case "bg": return signals.contains("decor.background")
         case "identity": return signals.contains("identity.avatar") || signals.contains("identity.tags")
         case "nightowl": return signals.contains("night.any") || signals.contains("night.midnight")
@@ -384,7 +394,7 @@ final class AchievementCenter: ObservableObject {
         case "h_pins": return pinned.count >= 3
         case "h_number": return [520, 666, 888, 999].contains(daysUsed)
         case "h_traveler": return timeAnomaly
-        case "h_silent": return streakDays >= 7 && LibraryStore.shared.favorites.isEmpty
+        case "h_silent": return streakDays >= 7 && favoriteCount() == 0
         case "h_audiobook":
             let hour = Calendar.current.component(.hour, from: now)
             return (hour >= 23 || hour < 5) && (visitedTabs.contains("music") || visitedTabs.contains("novel"))
