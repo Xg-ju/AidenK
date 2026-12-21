@@ -390,8 +390,12 @@ struct RootTabView: View {
     @ViewBuilder
     private func customTabContainer(metrics: LayoutMetrics) -> some View {
         // Deterministic lazy-mounted tab container for iOS 16–25, Doodle theme, and wide-screen rail mode.
+        let railEnabled = metrics.useRail && nav.position != .tabs
+        let railWidth: CGFloat = (railEnabled && !nav.collapsed)
+            ? nav.effectiveWidth(viewportWidth: metrics.width)
+            : metrics.railWidth
+        let railInset: CGFloat = railEnabled ? railWidth : 0
         ZStack {
-            let railInset: CGFloat = railEnabled ? railWidth : 0
             tabSlot(0, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { HomeView() }
             tabSlot(Self.platformsTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { PlatformDiscoverView() }
             tabSlot(2, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { CategoryView() }
@@ -484,7 +488,6 @@ struct RootTabView: View {
     }
     #endif
 
-    @ViewBuilder
     /// 手机 / 窄屏的侧栏抽屉：收起时只在左上角留一个悬浮展开按钮，避免挤压内容。
     @ViewBuilder
     private func compactSidebar(navItems: [TabItem], viewport: CGSize) -> some View {
@@ -532,6 +535,7 @@ struct RootTabView: View {
         .animation(DS.motion(DS.select, reduce: reduceMotion), value: drawerOpen)
     }
 
+    @ViewBuilder
     private func tabSlot<V: View>(_ idx: Int, reserveBottomBar: Bool, leadingRail: CGFloat, @ViewBuilder content: () -> V) -> some View {
         if mountedTabs.contains(idx) || tab == idx {
             let active = tab == idx
