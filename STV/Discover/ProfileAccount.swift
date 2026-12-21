@@ -154,25 +154,14 @@ struct ProfileAccountSection: View {
     @State private var showAvatar = false
     @State private var toast: String?
 
-    private var wide: Bool { layout.tier != .compact }
-
     var body: some View {
-        Group {
-            if wide {
-                HStack(alignment: .center, spacing: 18) {
-                    identity
-                    Spacer(minLength: 12)
-                    AchievementCardRow().frame(maxWidth: 300)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    identity
-                    AchievementCardRow()
-                }
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            identity
+            PinnedBadgesRow()
+            AchievementCardRow()
         }
         .padding(14)
-        .frame(maxWidth: wide ? 760 : .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .dsCard(24)
         .padding(.horizontal, 16)
         .alert("修改昵称", isPresented: $editingName) {
@@ -469,22 +458,19 @@ struct PlatformAccountsCard: View {
     @State private var signed: [String: Bool] = [:]
     @State private var loginPlatform: DiscoverPlatform?
     @State private var showManage = false
-    @State private var draftSignature = ""
     @State private var toast: String?
 
     private var total: Int { DiscoverPlatform.all.count }
     private var signedCount: Int { signed.values.filter { $0 }.count }
 
     private var subtitle: String {
-        if !store.signature.isEmpty { return store.signature }
         guard MyDouyinCoreBuiltin.isLinked else { return "内核未内置，平台账号暂不可用" }
-        return "已登录 \(signedCount)/\(total) 个平台"
+        return signedCount == 0 ? "还没有登录任何平台" : "已登录 \(signedCount)/\(total) 个平台"
     }
 
     var body: some View {
         Button {
             DS.tick()
-            draftSignature = store.signature
             showManage = true
         } label: {
             HStack(spacing: 12) {
@@ -520,7 +506,6 @@ struct PlatformAccountsCard: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    signatureEditor
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("平台登录")
@@ -537,7 +522,7 @@ struct PlatformAccountsCard: View {
                             }
                         }
                     }
-                    Text("头像、昵称与签名只存在这台设备；各平台登录态由内核保存在本机，不经过任何服务端。")
+                    Text("各平台登录态由内核保存在本机，不经过任何服务端。头像、昵称与个性签名请在「我的」账号卡片里编辑。")
                         .dsFont(11, relativeTo: .caption2)
                         .foregroundStyle(STVTheme.tertiary)
                 }
@@ -552,49 +537,6 @@ struct PlatformAccountsCard: View {
             .sheet(item: $loginPlatform) { platform in
                 CoreLoginSheet(platform: platform)
                     .onDisappear { Task { await refreshAuth() } }
-            }
-        }
-    }
-
-    private var signatureEditor: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("个性签名")
-                .dsFont(13, .semibold, relativeTo: .footnote)
-                .foregroundStyle(STVTheme.secondary)
-            HStack(spacing: 10) {
-                TextField("写点什么，显示在平台账号卡片上", text: $draftSignature)
-                    .dsFont(14, relativeTo: .subheadline)
-                    .submitLabel(.done)
-                    .onSubmit(saveSignature)
-                    .onChange(of: draftSignature) { value in
-                        if value.count > 40 { draftSignature = String(value.prefix(40)) }
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 40)
-                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(STVTheme.glassBorder, lineWidth: 0.7))
-                Button(action: saveSignature) {
-                    Text("保存")
-                        .dsFont(14, .semibold, relativeTo: .subheadline)
-                        .foregroundStyle(STVTheme.onAccent)
-                        .padding(.horizontal, 16)
-                        .frame(height: 40)
-                        .background(STVTheme.accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-            if !store.signature.isEmpty {
-                Button {
-                    store.setSignature("")
-                    draftSignature = ""
-                    DS.tick()
-                    toast = "已清除签名"
-                } label: {
-                    Text("清除签名")
-                        .dsFont(12, relativeTo: .caption)
-                        .foregroundStyle(STVTheme.accentWarm)
-                }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -632,12 +574,7 @@ struct PlatformAccountsCard: View {
         .accessibilityIdentifier("profile.platform.\(platform.id)")
     }
 
-    private func saveSignature() {
-        store.setSignature(draftSignature)
-        draftSignature = store.signature
-        DS.tick()
-        toast = store.signature.isEmpty ? "已清除签名" : "签名已保存"
-    }
+
 
     @MainActor
     private func refreshAuth() async {

@@ -475,10 +475,10 @@ final class AchievementCenter: ObservableObject {
 extension BadgeSpec {
     /// 造型规则：时间里程碑统一圆形奖章，趣味成就六边形，隐藏成就星形。
     var displayShape: BadgeShapeKind {
+        // 时间里程碑统一圆形奖章；趣味/隐藏保留各自声明的造型，保证「六边形战士」这类名字和图标对得上。
         switch category {
         case .time: return .coin
-        case .fun: return .hexagon
-        case .hidden: return .star
+        case .fun, .hidden: return shape
         }
     }
 }
@@ -602,6 +602,8 @@ struct AchievementCardRow: View {
 
 struct AchievementsView: View {
     @ObservedObject private var center = AchievementCenter.shared
+    @ObservedObject private var theme = AppThemeStore.shared
+    @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filter: BadgeCategory? = nil
@@ -650,6 +652,8 @@ struct AchievementsView: View {
                 BadgeDetailSheet(spec: spec)
             }
         }
+        // 弹窗自身的浅/深色跟 App 内主题一致（不是系统默认，也不写死深色）。
+        .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
     }
 
     private var header: some View {

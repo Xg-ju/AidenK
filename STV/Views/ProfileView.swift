@@ -362,10 +362,8 @@ private struct ProfileLibrary: View {
 private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
-    @ObservedObject private var nav = NavPrefsStore.shared
     @State private var showBackground = false
     @State private var showFonts = false
-    @State private var showNav = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -436,26 +434,6 @@ private struct ProfileAppearanceSection: View {
                     .presentationDetents([.medium, .large])
                 }
 
-                DSRow("导航设置", icon: "sidebar.left",
-                      subtitle: theme.visualTheme == .liquidGlass ? nil : "仅液态玻璃主题生效",
-                      value: nav.position.title, chevron: true,
-                      action: {
-                    DS.tick()
-                    showNav = true
-                })
-                .accessibilityIdentifier("profile.navigation")
-                .sheet(isPresented: $showNav) {
-                    NavigationStack {
-                        ScrollView { NavSettingsView() }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("导航设置")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showNav = false } }
-                            }
-                    }
-                    .presentationDetents([.medium, .large])
-                }
             }
         }
     }
