@@ -8,7 +8,7 @@ extension DramaSource {
     /// Long-form single-video sites and live TV channels: landscape cover & player, "播放源"/"直播线路" instead of "选集".
     /// Short-drama plugins (`type: "shortdrama"`) use portrait covers and the vertical swipe player.
     var isLongVideo: Bool {
-        if self == .douyin { return false }
+        if self == .douyin || self == .tiktok || self == .fanqie || self == .dongpian { return false }
         if let p = pluginID, PluginStore.snapshot(p)?.manifest.type == .shortdrama { return false }
         return self != .hongguo && self != .huangguo
     }
@@ -26,7 +26,7 @@ extension DramaSource {
     /// Telegram channel videos play in the long-video player but are not a 片源管理 site
     /// (adult channels are gated per channel by `SourceGate.showAdultChannels`).
     var isAdult: Bool {
-        if self == .douyin || self == .renren { return false }
+        if Self.platformSources.contains(self) { return false }
         if let p = pluginID { return PluginStore.snapshot(p)?.manifest.adult ?? true }
         return isLongVideo && self != .telegram
     }
@@ -60,6 +60,11 @@ extension DramaSource {
         case .telegram: "t.me"
         case .douyin: "douyin.com"
         case .renren: "rrmj.plus"
+        case .bili: "bilibili.com"
+        case .youtube: "youtube.com"
+        case .tiktok: "tiktok.com"
+        case .fanqie: "fanqienovel.com"
+        case .dongpian: "dongpian"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.httpDomains.first ?? p }
             else { rawValue }
@@ -107,6 +112,11 @@ enum Sites {
         case .telegram: p = TGVideoProvider()
         case .douyin: p = CoreModeProvider(source: s, mode: "douyin")
         case .renren: p = CoreModeProvider(source: s, mode: "renren")
+        case .bili: p = CoreModeProvider(source: s, mode: "bili")
+        case .youtube: p = CoreModeProvider(source: s, mode: "youtube")
+        case .tiktok: p = CoreModeProvider(source: s, mode: "tiktok")
+        case .fanqie: p = CoreModeProvider(source: s, mode: "fanqie")
+        case .dongpian: p = CoreModeProvider(source: s, mode: "dongpian")
         default: p = nil
         }
         return p

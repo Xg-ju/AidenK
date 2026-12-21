@@ -353,6 +353,7 @@ private struct ProfileLibrary: View {
 
 private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
+    @State private var showBackground = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -376,6 +377,47 @@ private struct ProfileAppearanceSection: View {
                     label: \.title,
                     idPrefix: "profile.appearance"
                 )
+
+                Button {
+                    DS.tick()
+                    showBackground = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(STVTheme.accent)
+                        Text("自定义背景")
+                            .dsFont(15, .medium, relativeTo: .subheadline)
+                            .foregroundStyle(STVTheme.text)
+                        Spacer()
+                        Text(AppBackgroundStore.shared.enabled ? "已开启" : "未开启")
+                            .dsFont(13, relativeTo: .footnote)
+                            .foregroundStyle(STVTheme.tertiary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(STVTheme.tertiary)
+                    }
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $showBackground) {
+                    NavigationStack {
+                        ScrollView {
+                            AppBackgroundSettingsView()
+                                .padding(16)
+                        }
+                        .background(STVTheme.bg.ignoresSafeArea())
+                        .navigationTitle("自定义背景")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                Button("完成") { showBackground = false }
+                            }
+                        }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
             }
             .padding(14)
             .dsCard(20)

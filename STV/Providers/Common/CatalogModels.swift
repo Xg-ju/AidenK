@@ -36,7 +36,12 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     /// 找剧页和片源管理里，只在「发现」页出现。
     static let douyin = DramaSource("douyin")
     static let renren = DramaSource("renren")
-    static let platformSources: [DramaSource] = [.douyin, .renren]
+    static let bili = DramaSource("bili")
+    static let youtube = DramaSource("youtube")
+    static let tiktok = DramaSource("tiktok")
+    static let fanqie = DramaSource("fanqie")
+    static let dongpian = DramaSource("dongpian")
+    static let platformSources: [DramaSource] = [.douyin, .renren, .bili, .youtube, .tiktok, .fanqie, .dongpian]
 
     static func plugin(_ id: String) -> DramaSource { DramaSource("p." + id) }
     /// JS plugin id when this is a plugin source.
@@ -63,6 +68,11 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
         case .telegram: "Telegram"
         case .douyin: "抖音"
         case .renren: "人人视频"
+        case .bili: "哔哩哔哩"
+        case .youtube: "YouTube"
+        case .tiktok: "TikTok"
+        case .fanqie: "番茄"
+        case .dongpian: "懂片"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.name ?? "插件（已移除）" }
             else { "已移除来源" }

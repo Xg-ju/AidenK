@@ -34,7 +34,7 @@ struct PlatformHomeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                if platform.mode == "douyin" && !signedIn && MyDouyinCoreBuiltin.isLinked {
+                if platform.supportsCookieLogin && !signedIn && MyDouyinCoreBuiltin.isLinked {
                     Button("登录") { showLogin = true }
                 }
             }

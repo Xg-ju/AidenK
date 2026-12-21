@@ -66,14 +66,17 @@ actor MyDouyinCoreRuntime {
         guard MyDouyinCoreBuiltin.isLinked else { throw CoreRuntimeError.notLinked }
         guard #available(iOS 17.0, *) else { throw CoreRuntimeError.start("该内核要求 iOS 17 及以上") }
 
+        // 内核在 iOS 上要求 dataDir 就是 App 的 Application Support（它会和
+        // os.UserConfigDir() 做 SameFile 比较），cacheDir 用 Caches，别自己再套子目录。
         let fm = FileManager.default
-        let root = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory
-        let base = root.appendingPathComponent("MyDouyinCore", isDirectory: true)
-        let dataDir = base.appendingPathComponent("data", isDirectory: true)
-        let cacheDir = base.appendingPathComponent("cache", isDirectory: true)
-        for dir in [dataDir, cacheDir] {
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+              let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            throw CoreRuntimeError.start("取不到 Application Support 目录")
         }
+        try? fm.createDirectory(at: support, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: caches, withIntermediateDirectories: true)
+        let dataDir = support
+        let cacheDir = caches
 
         #if canImport(MyDouyinCore)
         guard let raw = MyDouyinCoreStart(dataDir.path, cacheDir.path, "{}") else {

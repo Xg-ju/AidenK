@@ -115,7 +115,9 @@ extension EnvironmentValues {
 enum STVTheme {
     static var isLiquidGlass: Bool { AppThemeStore.currentVisualTheme == .liquidGlass }
 
-    static let bg = adaptive(light: (0.965, 0.961, 0.945), dark: (0.039, 0.039, 0.047))
+    static let bgBase = adaptive(light: (0.965, 0.961, 0.945), dark: (0.039, 0.039, 0.047))
+    /// 开了自定义背景时整页让出底色，背景图从最底层透上来。
+    static var bg: Color { AppBackgroundStore.isActive ? .clear : bgBase }
     static let surface = adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
     static let elevated = adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
     static let text = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))

@@ -137,6 +137,7 @@ struct RootTabView: View {
 
     var body: some View {
         ZStack {
+            AppBackgroundLayer()
             // Measure window viewport ignoring software keyboard so opening the keyboard never collapses
             // `LayoutMetrics.height` below 740 pt and shrinks titles/cards/spacing on standard iPhones.
             GeometryReader { stableGeo in
