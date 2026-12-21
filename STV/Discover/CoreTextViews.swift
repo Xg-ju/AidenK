@@ -192,7 +192,7 @@ struct CorePlatformDetailView: View {
                     .foregroundStyle(STVTheme.text)
                     .lineSpacing(4)
             } else {
-                Text("这条笔记只发了图片，没有正文。")
+                Text("这条笔记没有更多正文；如果整页都是空的，先登录小红书再试。")
                     .dsFont(13, relativeTo: .footnote)
                     .foregroundStyle(STVTheme.tertiary)
             }

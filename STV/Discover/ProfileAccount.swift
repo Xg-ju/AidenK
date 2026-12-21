@@ -80,7 +80,7 @@ struct ProfileAccountSection: View {
                         .accessibilityLabel("修改昵称")
                     }
                     Text(MyDouyinCoreBuiltin.isLinked
-                         ? "已登录 \(signedCount)/\(DiscoverPlatform.all.count) 个平台"
+                         ? (signedCount == 0 ? "还没有登录任何平台" : "已登录 \(signedCount) 个平台")
                          : "内核未内置，平台账号不可用")
                         .dsFont(13, relativeTo: .footnote)
                         .foregroundStyle(STVTheme.secondary)
@@ -187,6 +187,10 @@ struct ProfileAccountSection: View {
                                     .foregroundStyle(platform.tint)
                             } else if state == .notLinked {
                                 Text("未内置")
+                                    .dsFont(11, relativeTo: .caption2)
+                                    .foregroundStyle(STVTheme.tertiary)
+                            } else if !platform.supportsCookieLogin {
+                                Text("免登录")
                                     .dsFont(11, relativeTo: .caption2)
                                     .foregroundStyle(STVTheme.tertiary)
                             }
