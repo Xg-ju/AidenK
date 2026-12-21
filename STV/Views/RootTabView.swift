@@ -200,13 +200,14 @@ struct RootTabView: View {
             }()
             let showNav = RootTabNavVisibility.shouldShowNav(pathIsEmpty: paths[tab].isEmpty, atRoot: atRoot[tab])
             // 宽屏只用原来那根 72pt 图标轨；不再有可展开/可调宽/可收起的自定义侧栏。
-            let railEnabled = metrics.useRail
             let railExpanded = false
             let railWidth: CGFloat = metrics.railWidth
-            let showRail = showNav && railEnabled && !useNativeLiquidTabBar && !topCapsule
-            let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar && !topCapsule
+            // 顶部胶囊模式会同时替代左侧轨道和底部胶囊；宽屏指标只保留给页面分栏，不再预留轨道导航。
+            let railMode = metrics.useRail && !topCapsule
+            let showRail = showNav && railMode && !useNativeLiquidTabBar
+            let showBottomBar = showNav && !railMode && !useNativeLiquidTabBar
             let showTopCapsule = showNav && topCapsule
-            let topNavInset: CGFloat = topCapsule ? MainTopNavBar.height + 12 : 0
+            let topNavInset: CGFloat = showNav && topCapsule ? MainTopNavBar.height + 12 : 0
             let bgOn = background.enabled && background.hasImage
             let rootBg: Color = bgOn ? .clear : STVTheme.bgBase
             // 页面底色由 `STVTheme.bg` 这个静态开关决定，变化时必须重建一次整棵内容树，
@@ -224,10 +225,10 @@ struct RootTabView: View {
                         if #available(iOS 26.0, *), useNativeLiquidTabBar {
                             nativeLiquidTabView(navItems: navItems, playerExpanded: playerExpanded)
                         } else {
-                            customTabContainer(metrics: metrics)
+                            customTabContainer(metrics: metrics, railMode: railMode)
                         }
                         #else
-                        customTabContainer(metrics: metrics)
+                        customTabContainer(metrics: metrics, railMode: railMode)
                         #endif
                     }
                     .id(shellKey)
@@ -239,7 +240,7 @@ struct RootTabView: View {
                             ZStack(alignment: .bottom) {
                                 // Keep GlassTabBar stably mounted on compact widths instead of tearing down /
                                 // re-inserting LiquidGlassGroup mid-swipe-back, which can leave the bar invisible on iOS 18/26.
-                                if !metrics.useRail {
+                                if !railMode {
                                     GlassTabBar(selection: $tab, items: navItems) { i in
                                         handleTabReselect(i)
                                     }
@@ -249,14 +250,14 @@ struct RootTabView: View {
                                     .accessibilityHidden(!showBottomBar)
                                     .animation(DS.motion(DS.select, reduce: reduceMotion), value: showBottomBar)
                                 }
-                                if !metrics.useRail && novelAudio.shouldShowGlobalMiniBar && !playerExpanded {
+                                if !railMode && novelAudio.shouldShowGlobalMiniBar && !playerExpanded {
                                     NovelAudioMiniPlayerBar()
                                         .frame(maxWidth: 440)
                                         .padding(.horizontal, 16)
                                         .padding(.bottom, showBottomBar ? 64 : 10)
                                         .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
                                         .animation(DS.motion(DS.select, reduce: reduceMotion), value: showBottomBar)
-                                } else if !metrics.useRail && musicPlayer.shouldShowGlobalMiniBar && !playerExpanded {
+                                } else if !railMode && musicPlayer.shouldShowGlobalMiniBar && !playerExpanded {
                                     MusicMiniPlayerBar(playerNS: musicPlayerNS)
                                         .frame(maxWidth: 440)
                                         .padding(.horizontal, 16)
@@ -270,13 +271,13 @@ struct RootTabView: View {
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
-                        if !useNativeLiquidTabBar && metrics.useRail && novelAudio.shouldShowGlobalMiniBar && !playerExpanded {
+                        if !useNativeLiquidTabBar && railMode && novelAudio.shouldShowGlobalMiniBar && !playerExpanded {
                             NovelAudioMiniPlayerBar()
                                 .frame(maxWidth: 360)
                                 .padding(.trailing, 20)
                                 .padding(.bottom, 16)
                                 .transition(DS.transition(.move(edge: .bottom).combined(with: .opacity), reduce: reduceMotion))
-                        } else if !useNativeLiquidTabBar && metrics.useRail && musicPlayer.shouldShowGlobalMiniBar && !playerExpanded {
+                        } else if !useNativeLiquidTabBar && railMode && musicPlayer.shouldShowGlobalMiniBar && !playerExpanded {
                             MusicMiniPlayerBar(playerNS: musicPlayerNS)
                                 .frame(maxWidth: 560)
                                 .padding(.trailing, 20)
@@ -316,7 +317,7 @@ struct RootTabView: View {
                         StatusBarGate.shared.refreshAppearance()
                     }
                     .task { AchievementCenter.shared.appDidOpen() }
-                    if !useNativeLiquidTabBar && railEnabled {
+                    if !useNativeLiquidTabBar && railMode {
                         GlassNavigationRail(
                             selection: $tab,
                             items: navItems,
@@ -439,13 +440,12 @@ struct RootTabView: View {
     }
 
     @ViewBuilder
-    private func customTabContainer(metrics: LayoutMetrics) -> some View {
+    private func customTabContainer(metrics: LayoutMetrics, railMode: Bool) -> some View {
         // Deterministic lazy-mounted tab container for iOS 16–25, Doodle theme, and wide-screen rail mode.
-        let railEnabled = metrics.useRail
         let railWidth: CGFloat = metrics.railWidth
-        let railInset: CGFloat = railEnabled ? railWidth : 0
+        let railInset: CGFloat = railMode ? railWidth : 0
         // 顶部胶囊模式下没有底部胶囊，也就不需要预留底栏高度。
-        let reservesBottom = !metrics.useRail && !(metrics.isTabletCanvas && metrics.width >= 600)
+        let reservesBottom = !railMode
         ZStack {
             tabSlot(0, reserveBottomBar: reservesBottom, leadingRail: railInset) { HomeView() }
             tabSlot(Self.platformsTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { PlatformDiscoverView().topNavInsetPadding() }
