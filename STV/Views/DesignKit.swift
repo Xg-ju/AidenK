@@ -80,7 +80,13 @@ private struct DSFont: ViewModifier {
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
         self.weight = weight
     }
-    func body(content: Content) -> some View { content.font(.system(size: size, weight: weight)) }
+    @ViewBuilder func body(content: Content) -> some View {
+        if let family = AppFontStore.activeFamily {
+            content.font(.custom(family, size: size).weight(weight))
+        } else {
+            content.font(.system(size: size, weight: weight))
+        }
+    }
 }
 
 extension View {

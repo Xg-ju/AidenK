@@ -9,6 +9,7 @@ extension DramaSource {
     /// Short-drama plugins (`type: "shortdrama"`) use portrait covers and the vertical swipe player.
     var isLongVideo: Bool {
         if self == .douyin || self == .tiktok || self == .fanqie || self == .dongpian { return false }
+        if self == .xhs || self == .weread { return false }
         if let p = pluginID, PluginStore.snapshot(p)?.manifest.type == .shortdrama { return false }
         return self != .hongguo && self != .huangguo
     }
@@ -65,6 +66,8 @@ extension DramaSource {
         case .tiktok: "tiktok.com"
         case .fanqie: "fanqienovel.com"
         case .dongpian: "dongpian"
+        case .xhs: "xiaohongshu.com"
+        case .weread: "weread.qq.com"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.httpDomains.first ?? p }
             else { rawValue }
@@ -117,6 +120,9 @@ enum Sites {
         case .tiktok: p = CoreModeProvider(source: s, mode: "tiktok")
         case .fanqie: p = CoreModeProvider(source: s, mode: "fanqie")
         case .dongpian: p = CoreModeProvider(source: s, mode: "dongpian")
+        case .hongguo: p = CoreModeProvider(source: s, mode: "hongguo")
+        case .xhs: p = CoreModeProvider(source: s, mode: "xhs")
+        case .weread: p = CoreModeProvider(source: s, mode: "weread")
         default: p = nil
         }
         return p

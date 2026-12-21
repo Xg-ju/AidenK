@@ -33,6 +33,7 @@ struct ProfileView: View {
                 if layout.tier == .expanded {
                     HStack(alignment: .top, spacing: 20) {
                         VStack(alignment: .leading, spacing: 22) {
+                            ProfileAccountSection()
                             PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
                             ProfileLibrary(compactGrid: true)
                             ProfileLinks(refreshTick: refreshTick)
@@ -52,6 +53,7 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 24) {
+                        ProfileAccountSection()
                         PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
                         ProfileLibrary()
                         ProfileAppearanceSection()
@@ -353,7 +355,9 @@ private struct ProfileLibrary: View {
 
 private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
+    @ObservedObject private var fonts = AppFontStore.shared
     @State private var showBackground = false
+    @State private var showFonts = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -413,6 +417,48 @@ private struct ProfileAppearanceSection: View {
                         .toolbar {
                             ToolbarItem(placement: .navigationBarTrailing) {
                                 Button("完成") { showBackground = false }
+                            }
+                        }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+
+                Button {
+                    DS.tick()
+                    showFonts = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "textformat")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(STVTheme.accent)
+                        Text("自定义字体")
+                            .dsFont(15, .medium, relativeTo: .subheadline)
+                            .foregroundStyle(STVTheme.text)
+                        Spacer()
+                        Text(fonts.currentTitle)
+                            .dsFont(13, relativeTo: .footnote)
+                            .foregroundStyle(STVTheme.tertiary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(STVTheme.tertiary)
+                    }
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("profile.fonts")
+                .sheet(isPresented: $showFonts) {
+                    NavigationStack {
+                        ScrollView {
+                            AppFontSettingsView()
+                        }
+                        .background(STVTheme.bg.ignoresSafeArea())
+                        .navigationTitle("自定义字体")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                Button("完成") { showFonts = false }
                             }
                         }
                     }

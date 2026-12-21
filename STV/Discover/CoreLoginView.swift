@@ -1,8 +1,8 @@
 import SwiftUI
 import WebKit
 
-/// 抖音登录：在内嵌 WKWebView 里走抖音网页登录，登录完把 douyin.com 的 Cookie
-/// 交给本地内核（`POST /api/v1/auth/douyin/import`），之后所有请求都用这个账号。
+/// 平台网页登录：在内嵌 WKWebView 里打开该平台网页登录，登录完把它的 Cookie
+/// 交给本地内核（`POST /api/v1/auth/{mode}/import`），之后所有请求都用这个账号。
 struct CoreLoginSheet: View {
     let platform: DiscoverPlatform
 
@@ -14,7 +14,7 @@ struct CoreLoginSheet: View {
 
     init(platform: DiscoverPlatform) {
         self.platform = platform
-        _browser = StateObject(wrappedValue: CookieBrowser(url: CoreLoginSheet.loginURL(for: platform.mode)))
+        _browser = StateObject(wrappedValue: CookieBrowser(url: CoreLoginSheet.loginURL(for: platform)))
     }
 
     var body: some View {
@@ -50,7 +50,7 @@ struct CoreLoginSheet: View {
                     .buttonStyle(.plain)
                     .disabled(busy)
 
-                    Text("只取 douyin.com 的登录 Cookie，存在本机内核里，不上传。")
+                    Text("只取 \(platform.cookieHost ?? "该平台") 的登录 Cookie，存在本机内核里，不上传。")
                         .font(.caption2)
                         .foregroundStyle(STVTheme.tertiary)
                 }
@@ -72,20 +72,20 @@ struct CoreLoginSheet: View {
         }
     }
 
-    static func loginURL(for mode: String) -> URL {
-        // 抖音网页登录页；人人视频走的是内核自己的 token，不需要这里。
-        URL(string: mode == "douyin" ? "https://www.douyin.com/" : "https://www.douyin.com/")!
+    static func loginURL(for platform: DiscoverPlatform) -> URL {
+        // 各平台自己的网页登录页；没有配置的平台回落到抖音（只有抖音提供网页登录）。
+        URL(string: platform.loginURL ?? "https://www.douyin.com/") ?? URL(string: "https://www.douyin.com/")!
     }
 
     private func signIn() {
         busy = true
         error = nil
         Task {
-            let header = await browser.cookieHeader(hostSuffix: "douyin.com")
+            let header = await browser.cookieHeader(hostSuffix: platform.cookieHost ?? "douyin.com")
             guard !header.isEmpty else {
                 await MainActor.run {
                     busy = false
-                    error = "还没拿到登录 Cookie，先在页面里登录抖音。"
+                    error = "还没拿到登录 Cookie，先在页面里登录 \(platform.name)。"
                 }
                 return
             }
@@ -96,7 +96,7 @@ struct CoreLoginSheet: View {
                     if state.signedIn ?? false {
                         account = state.account ?? "已登录"
                     } else {
-                        error = "内核没认出这份 Cookie，请确认登录的是抖音主站。"
+                        error = "内核没认出这份 Cookie，请确认登录的是 \(platform.name) 的主站。"
                     }
                 }
             } catch {

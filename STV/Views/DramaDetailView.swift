@@ -107,6 +107,7 @@ struct DramaDetailView: View {
     @State private var introOpen = false
     @State private var introClamped = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.stvPop) private var pop
     @Environment(\.layoutMetrics) private var layout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -381,7 +382,7 @@ struct DramaDetailView: View {
                 .offset(y: reduceMotion ? 0 : (1 - CGFloat(navTitleProgress)) * 8)
                 .accessibilityHidden(navTitleProgress < 0.5)
             HStack(spacing: 0) {
-                DSBackButton(tone: overArt ? .overlay : .glass) { dismiss() }
+                DSBackButton(tone: overArt ? .overlay : .glass) { if let pop { pop() } else { dismiss() } }
                 Spacer(minLength: 0)
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")

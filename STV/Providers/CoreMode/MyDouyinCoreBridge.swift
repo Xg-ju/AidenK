@@ -44,6 +44,9 @@ enum CoreRuntimeError: LocalizedError {
 actor MyDouyinCoreRuntime {
     static let shared = MyDouyinCoreRuntime()
 
+    /// 内核本地 API 的地址，供同步代码（章节图片拼相对路径等）直接取用；启动成功后写入。
+    nonisolated(unsafe) static var cachedApiBaseURL = ""
+
     private var ready: CoreRuntimeInfo?
     private var starting: Task<CoreRuntimeInfo, Error>?
 
@@ -55,6 +58,7 @@ actor MyDouyinCoreRuntime {
         do {
             let info = try await task.value
             ready = info
+            Self.cachedApiBaseURL = info.apiBaseURL
             return info
         } catch {
             starting = nil

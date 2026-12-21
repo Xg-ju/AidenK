@@ -99,6 +99,50 @@ struct CoreAuthState: Decodable {
     var multiAccount: Bool?
 }
 
+/// One picture inside a chapter (fanqie / weread / 漫画插件).
+struct CoreReadImage: Decodable, Hashable {
+    var index: Int?
+    var url: String
+    var ratio: Double?
+}
+
+/// `GET /api/v1/modes/{mode}/chapter` —— 文本模式的章节正文。
+struct CoreChapter: Decodable {
+    var title: String?
+    var index: Int?
+    var total: Int?
+    var paragraphs: [String]?
+    var images: [CoreReadImage]?
+    var locked: Bool?
+    var notice: String?
+    var prevId: String?
+    var nextId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case title, index, total, paragraphs, images, locked, notice
+        case prevId, nextId, prevID, nextID
+        case snakePrev = "prev_id"
+        case snakeNext = "next_id"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        index = try c.decodeIfPresent(Int.self, forKey: .index)
+        total = try c.decodeIfPresent(Int.self, forKey: .total)
+        paragraphs = try c.decodeIfPresent([String].self, forKey: .paragraphs)
+        images = try c.decodeIfPresent([CoreReadImage].self, forKey: .images)
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked)
+        notice = try c.decodeIfPresent(String.self, forKey: .notice)
+        prevId = try c.decodeIfPresent(String.self, forKey: .prevId)
+            ?? c.decodeIfPresent(String.self, forKey: .prevID)
+            ?? c.decodeIfPresent(String.self, forKey: .snakePrev)
+        nextId = try c.decodeIfPresent(String.self, forKey: .nextId)
+            ?? c.decodeIfPresent(String.self, forKey: .nextID)
+            ?? c.decodeIfPresent(String.self, forKey: .snakeNext)
+    }
+}
+
 private struct CoreModesResponse: Decodable { var modes: [CoreModeInfo]? }
 private struct CoreAuthStatusResponse: Decodable { var modes: [String: CoreAuthState]? }
 private struct CoreChannelsResponse: Decodable { var channels: [CoreChannelTab]? }
@@ -157,6 +201,13 @@ actor CoreModeClient {
         if !cursor.isEmpty { query.append(URLQueryItem(name: "cursor", value: cursor)) }
         let response: CoreSearchResponse = try await get("/api/v1/search", query: query)
         return (response.sections ?? []).flatMap { $0.items ?? [] }
+    }
+
+    /// 文本模式的章节正文（番茄小说 / 微信读书 / 漫画）。
+    func chapter(mode: String, book: String, item: String) async throws -> CoreChapter {
+        var query = [URLQueryItem(name: "book", value: book)]
+        if !item.isEmpty { query.append(URLQueryItem(name: "item", value: item)) }
+        return try await get("/api/v1/modes/\(mode)/chapter", query: query)
     }
 
     // MARK: Auth

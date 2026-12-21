@@ -22,7 +22,24 @@ struct PlatformHomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                searchField
+                HStack(spacing: 8) {
+                    searchField
+                    if platform.supportsCookieLogin && !signedIn && MyDouyinCoreBuiltin.isLinked {
+                        Button {
+                            showLogin = true
+                        } label: {
+                            Text("登录")
+                                .dsFont(14, .semibold, relativeTo: .subheadline)
+                                .foregroundStyle(STVTheme.accent)
+                                .padding(.horizontal, 14)
+                                .frame(height: 42)
+                                .background(STVTheme.accentSoft, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 8)
+                .padding(.trailing, 16)
                 chipBar
                 content
             }
@@ -30,15 +47,6 @@ struct PlatformHomeView: View {
         }
         .scrollIndicators(.hidden)
         .background(STVTheme.bg.ignoresSafeArea())
-        .navigationTitle(platform.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                if platform.supportsCookieLogin && !signedIn && MyDouyinCoreBuiltin.isLinked {
-                    Button("登录") { showLogin = true }
-                }
-            }
-        }
         .sheet(isPresented: $showLogin) {
             CoreLoginSheet(platform: platform)
                 .onDisappear {
@@ -86,8 +94,7 @@ struct PlatformHomeView: View {
         .frame(height: 42)
         .background(STVTheme.glass, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.leading, 16)
     }
 
     private var chipBar: some View {
@@ -150,7 +157,10 @@ struct PlatformHomeView: View {
             selected = categories.first
             if MyDouyinCoreBuiltin.isLinked, (try? await MyDouyinCoreRuntime.shared.info()) != nil,
                let channels = try? await CoreModeClient.shared.channels(platform.mode) {
-                let visible = channels.filter { ["short_feed", "grid", "shelves"].contains($0.kind ?? "grid") }
+                // 视频平台只留能铺成网格的频道；书和笔记平台把内核给的频道全留下（书架 / 榜单 / 分区）。
+                let visible = platform.kind == .video
+                    ? channels.filter { ["short_feed", "grid", "shelves"].contains($0.kind ?? "grid") }
+                    : channels
                 if !visible.isEmpty {
                     CoreChannelCache.shared.store(platform.mode, channels: visible)
                     categories = visible.map { SiteCategory(id: $0.id, title: $0.title, path: $0.id) }

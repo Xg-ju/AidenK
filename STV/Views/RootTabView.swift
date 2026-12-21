@@ -46,6 +46,8 @@ struct RootTabView: View {
     @ObservedObject private var novelAudio = NovelAudioEngine.shared
     @ObservedObject private var gate = SourceGate.shared
     @ObservedObject private var theme = AppThemeStore.shared
+    @ObservedObject private var background = AppBackgroundStore.shared
+    @ObservedObject private var fonts = AppFontStore.shared
     @State private var tab: Int
     @State private var previousTab: Int
     @State private var outgoingTab: Int = -1
@@ -154,18 +156,16 @@ struct RootTabView: View {
                 let viewport = LayoutMetrics.resolveViewportSize(stable: stableViewportSize, fallback: geo.size)
                 let metrics = LayoutMetrics(width: viewport.width, height: viewport.height)
             let navItems = Self.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
-            let useNativeLiquidTabBar: Bool = {
-                #if compiler(>=6.2)
-                if #available(iOS 26.0, *) {
-                    return theme.visualTheme == .liquidGlass
-                }
-                #endif
-                return false
-            }()
+            // 所有界面统一使用自绘的悬浮导航（底部胶囊 / iPad 悬浮轨），
+            // 不再回落到系统 tab bar —— 系统栏在 iOS 26 上会把「发现」页的沉浸式布局挤变形。
+            let useNativeLiquidTabBar = false
             let showNav = RootTabNavVisibility.shouldShowNav(pathIsEmpty: paths[tab].isEmpty, atRoot: atRoot[tab])
             let showRail = showNav && metrics.useRail && !useNativeLiquidTabBar
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
             let rootBg = STVTheme.bg
+            // 页面底色由 `STVTheme.bg` 这个静态开关决定，变化时必须重建一次整棵内容树，
+            // 否则各页仍画着不透明的底色，自定义背景就被盖住了（换字体同理）。
+            let shellKey = "\(background.enabled && background.hasImage ? "bg" : "plain")|\(fonts.selectedID ?? "sys")"
             let playerExpanded = musicPlayer.showFullPlayer
             let clampedDrag = min(max(musicDragProgress, 0), 1)
             let rootScale: CGFloat = (!playerExpanded || reduceMotion) ? 1.0 : (0.94 + 0.06 * clampedDrag)
@@ -184,6 +184,7 @@ struct RootTabView: View {
                         customTabContainer(metrics: metrics)
                         #endif
                     }
+                    .id(shellKey)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(rootBg.ignoresSafeArea())
                     .tint(STVTheme.accent)
@@ -564,6 +565,7 @@ private struct Stack<V: View>: View {
         NavigationStack(path: $path) {
             content
                 .environment(\.railLeadingInset, leadingRail)
+                .environment(\.stvPop, { popTop() })
                 .padding(.leading, leadingRail)
                 .toolbar(hideSystemTabBar ? .hidden : .automatic, for: .tabBar)
                 .toolbarColorScheme(colorScheme, for: .navigationBar)
@@ -590,6 +592,12 @@ private struct Stack<V: View>: View {
                 )
                 .routes()
         }.environment(\.zoomNS, ns)
+    }
+
+    /// 详情页自绘的返回按钮直接改 path，避免 `dismiss()` 与绑定失同步后「点了没反应」。
+    private func popTop() {
+        guard !path.isEmpty else { return }
+        path.removeLast()
     }
 }
 

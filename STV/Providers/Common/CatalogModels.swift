@@ -7,6 +7,7 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     init?(rawValue: String) {
         guard rawValue == "legado" || Self.builtins.contains(where: { $0.rawValue == rawValue })
                 || Self.platformSources.contains(where: { $0.rawValue == rawValue })
+                || Self.retiredPlatformSources.contains(where: { $0.rawValue == rawValue })
                 || (rawValue.hasPrefix("p.") && rawValue.count > 2)
                 // Keep decoding legacy history/favorite entries cleanly without crashing.
                 || (rawValue.hasPrefix("cms.") && rawValue.count > 4)
@@ -41,7 +42,11 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
     static let tiktok = DramaSource("tiktok")
     static let fanqie = DramaSource("fanqie")
     static let dongpian = DramaSource("dongpian")
-    static let platformSources: [DramaSource] = [.douyin, .renren, .bili, .youtube, .tiktok, .fanqie, .dongpian]
+    static let xhs = DramaSource("xhs")
+    static let weread = DramaSource("weread")
+    /// 「发现」页里的平台集合。youtube / tiktok 已下线，但仍保留 rawValue 以便解析旧历史。
+    static let retiredPlatformSources: [DramaSource] = [.youtube, .tiktok]
+    static let platformSources: [DramaSource] = [.douyin, .renren, .bili, .hongguo, .fanqie, .dongpian, .xhs, .weread]
 
     static func plugin(_ id: String) -> DramaSource { DramaSource("p." + id) }
     /// JS plugin id when this is a plugin source.
@@ -71,8 +76,10 @@ struct DramaSource: RawRepresentable, Hashable, Codable, Identifiable, Sendable 
         case .bili: "哔哩哔哩"
         case .youtube: "YouTube"
         case .tiktok: "TikTok"
-        case .fanqie: "番茄"
-        case .dongpian: "懂片"
+        case .fanqie: "番茄小说"
+        case .dongpian: "懂片帝"
+        case .xhs: "小红书"
+        case .weread: "微信读书"
         default:
             if let p = pluginID { PluginStore.snapshot(p)?.manifest.name ?? "插件（已移除）" }
             else { "已移除来源" }
