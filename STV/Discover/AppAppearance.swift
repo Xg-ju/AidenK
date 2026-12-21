@@ -63,7 +63,10 @@ final class AppAccentStore: ObservableObject {
         selectedID = id
         UserDefaults.standard.set(id, forKey: Self.selectedKey)
         Self.activePair = Self.pair(for: id)
-        StatusBarGate.shared.refreshAppearance(animated: false, reason: "accentChanged")
+        // 状态栏在外观变化后要重刷；Refresh 走主线程，避免从非隔离上下文直接调 MainActor 方法。
+        DispatchQueue.main.async {
+            StatusBarGate.shared.refreshAppearance(animated: false, reason: "accentChanged")
+        }
     }
 
     func reset() { select("auto") }

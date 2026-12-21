@@ -216,7 +216,7 @@ struct AppearanceView: View {
             DSRow(title: "启用背景图", icon: "photo.on.rectangle.angled", value: background.enabled ? "已开启" : "未开启") {
                 DSSwitchControl(isOn: $background.enabled, label: "启用背景图")
             }
-            DSRow(title: background.lightImage == nil && background.darkImage == nil ? "选择背景图片" : "更换背景图片",
+            DSRow(background.lightImage == nil && background.darkImage == nil ? "选择背景图片" : "更换背景图片",
                   icon: "square.and.arrow.down", chevron: true,
                   action: { DS.tick(); showBackground = true })
                 .sheet(isPresented: $showBackground) {
@@ -282,7 +282,7 @@ struct AppearanceView: View {
                 }
                 .padding(14)
                 Hairline().padding(.leading, 14)
-                DSRow(title: "导入字体文件", subtitle: "支持 .ttf / .otf / .ttc，确认后全局生效",
+                DSRow("导入字体文件", subtitle: "支持 .ttf / .otf / .ttc，确认后全局生效",
                       icon: "textformat", value: fonts.selectedID == nil ? "未导入" : "已用", chevron: true,
                       action: { DS.tick(); showFontImport = true })
                     .sheet(isPresented: $showFontImport) {
@@ -498,7 +498,7 @@ struct AppearanceView: View {
 
     private var resetSection: some View {
         DSSection("其他", footer: "只重置外观与文字，不动账号、收藏、观看历史与插件。") {
-            DSRow(title: "恢复默认外观", icon: "arrow.counterclockwise", role: .destructive, action: {
+            DSRow("恢复默认外观", icon: "arrow.counterclockwise", role: .destructive, action: {
                 DS.tick()
                 withAnimation(DS.select) {
                     text.reset()
