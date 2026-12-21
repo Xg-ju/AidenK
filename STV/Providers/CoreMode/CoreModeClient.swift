@@ -91,7 +91,16 @@ struct CoreSearchSection: Decodable {
     var error: String?
 }
 
+struct CoreAuthState: Decodable {
+    var signedIn: Bool?
+    var account: String?
+    var canQr: Bool?
+    var canImport: Bool?
+    var multiAccount: Bool?
+}
+
 private struct CoreModesResponse: Decodable { var modes: [CoreModeInfo]? }
+private struct CoreAuthStatusResponse: Decodable { var modes: [String: CoreAuthState]? }
 private struct CoreChannelsResponse: Decodable { var channels: [CoreChannelTab]? }
 private struct CoreSearchResponse: Decodable { var sections: [CoreSearchSection]? }
 private struct CoreErrorEnvelope: Decodable {
@@ -148,6 +157,38 @@ actor CoreModeClient {
         if !cursor.isEmpty { query.append(URLQueryItem(name: "cursor", value: cursor)) }
         let response: CoreSearchResponse = try await get("/api/v1/search", query: query)
         return (response.sections ?? []).flatMap { $0.items ?? [] }
+    }
+
+    // MARK: Auth
+
+    func authState(_ mode: String) async throws -> CoreAuthState? {
+        let response: CoreAuthStatusResponse = try await get("/api/v1/auth/status")
+        return response.modes?[mode]
+    }
+
+    /// 导入网页登录拿到的 Cookie（`name=value; name2=value2`），内核自己校验并保存。
+    func importCookies(_ mode: String, cookieHeader: String) async throws -> CoreAuthState {
+        let info = try await MyDouyinCoreRuntime.shared.info()
+        guard let url = URL(string: info.apiBaseURL + "/api/v1/auth/\(mode)/import") else {
+            throw ProviderError.invalid("内核地址无效：\(info.apiBaseURL)")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = Data(cookieHeader.utf8)
+        request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if !info.token.isEmpty { request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            let envelope = try? JSONDecoder().decode(CoreErrorEnvelope.self, from: data)
+            let message = envelope?.error?.message ?? String(decoding: data.prefix(200), as: UTF8.self)
+            throw ProviderError.upstream("导入登录失败（HTTP \(status)）：\(message)")
+        }
+        guard let state = try? JSONDecoder().decode(CoreAuthState.self, from: data) else {
+            throw ProviderError.upstream("内核返回的登录状态无法解析")
+        }
+        return state
     }
 
     // MARK: Transport

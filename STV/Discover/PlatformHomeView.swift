@@ -14,6 +14,8 @@ struct PlatformHomeView: View {
     @State private var loading = false
     @State private var error: Error?
     @State private var didBootstrap = false
+    @State private var signedIn = false
+    @State private var showLogin = false
 
     private var provider: SiteProvider? { Sites.provider(platform.source) }
 
@@ -30,6 +32,22 @@ struct PlatformHomeView: View {
         .background(STVTheme.bg.ignoresSafeArea())
         .navigationTitle(platform.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if platform.mode == "douyin" && !signedIn && MyDouyinCoreBuiltin.isLinked {
+                    Button("登录") { showLogin = true }
+                }
+            }
+        }
+        .sheet(isPresented: $showLogin) {
+            CoreLoginSheet(platform: platform)
+                .onDisappear {
+                    Task {
+                        await refreshAuth()
+                        reload()
+                    }
+                }
+        }
         .task {
             guard !didBootstrap else { return }
             didBootstrap = true
@@ -140,7 +158,16 @@ struct PlatformHomeView: View {
                 }
             }
         }
+        await refreshAuth()
         reload()
+    }
+
+    private func refreshAuth() async {
+        guard MyDouyinCoreBuiltin.isLinked,
+              (try? await MyDouyinCoreRuntime.shared.info()) != nil,
+              let state = try? await CoreModeClient.shared.authState(platform.mode),
+              let value = state?.signedIn else { return }
+        signedIn = value
     }
 
     private func runSearch() {
