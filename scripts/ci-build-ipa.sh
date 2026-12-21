@@ -24,19 +24,19 @@ build="$(awk -F'"' '/CURRENT_PROJECT_VERSION/{print $2; exit}' project.yml)"
 # 标签按「版本 + build」固定：同一次构建重复 dispatch 只覆盖同一个 Release，
 # 不会像以前那样一个包挂出好几个 Release（b38 三份、b48 两份都是时间戳标签造成的）。
 tag="aidenk-${ver}b${build}"
-title="AidenK ${ver} (build ${build})"
+title="AidenK ${ver} 更新"
 
 # Release 说明直接从 CHANGELOG.md 里抓同名小节，保证 GitHub 上的更新内容和仓库里一致。
 notes="$(mktemp)"
-awk -v key="## ${ver} (build ${build})" '
-	$0 == key { inside = 1; print; next }
+awk -v key="## ${ver} (build ${build})" -v ver="$ver" '
+	$0 == key { inside = 1; print "**" ver " 更新**"; print ""; next }
 	inside && /^## / { exit }
 	inside { print }
 ' CHANGELOG.md > "$notes"
 if ! grep -q '[^[:space:]]' "$notes"; then
 	echo "warning: CHANGELOG.md 里没有 ${ver} (build ${build}) 小节，使用提交信息代替"
 	{
-		echo "## ${ver} (build ${build})"
+		echo "**${ver} 更新**"
 		echo
 		git log --no-merges --pretty='- %s' -12 | sed 's/- Merge.*//'
 	} > "$notes"
