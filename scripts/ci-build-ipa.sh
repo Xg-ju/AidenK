@@ -28,13 +28,14 @@ title="AidenK ${ver} 更新"
 
 # Release 说明直接从 CHANGELOG.md 里抓同名小节，保证 GitHub 上的更新内容和仓库里一致。
 notes="$(mktemp)"
-awk -v key="## ${ver} (build ${build})" -v ver="$ver" '
-	$0 == key { inside = 1; print "**" ver " 更新**"; print ""; next }
+# 按 build 号匹配小节（版本号每次发布会上移，build 号才是唯一锚点）。
+awk -v key="(build ${build})" -v ver="$ver" '
 	inside && /^## / { exit }
+	/^## / && index($0, key) { inside = 1; print "**AidenK " ver " 更新**"; print ""; next }
 	inside { print }
 ' CHANGELOG.md > "$notes"
 if ! grep -q '[^[:space:]]' "$notes"; then
-	echo "warning: CHANGELOG.md 里没有 ${ver} (build ${build}) 小节，使用提交信息代替"
+	echo "warning: CHANGELOG.md 里没有 (build ${build}) 小节，使用提交信息代替"
 	{
 		echo "**${ver} 更新**"
 		echo

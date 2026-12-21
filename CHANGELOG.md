@@ -1,7 +1,11 @@
 # 更新日志
 
 每个构建一节，标题固定为 `## <版本> (build <构建号>)`。
-`scripts/ci-build-ipa.sh` 发版时会自动抓取对应小节作为 GitHub Release 说明，所以写在这里就等于写进了 Release。
+`scripts/ci-build-ipa.sh` 发版时会**按 build 号**抓取对应小节写进 GitHub Release 说明，所以写在这里就等于写进了 Release。
+
+版本迭代规则：
+- Release 标题 = `AidenK <MARKETING_VERSION> 更新`，每次发布把 `project.yml` 里的 `MARKETING_VERSION` 末位 +1（1.0.45 → 1.0.46 …），列表里就能看出迭代顺序；
+- 小节标题里的版本号只是记录当时打进包里的 `MARKETING_VERSION`，脚本不靠它匹配，改不改都不影响发版。
 
 ## 1.0.37 (build 48)
 
