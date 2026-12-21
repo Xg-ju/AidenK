@@ -30,7 +30,11 @@ struct PlatformDiscoverView: View {
         }
         .background(STVTheme.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .task { await status.refresh() }
+        .task {
+            AchievementCenter.shared.noteTab(RootTabView.platformsTabId)
+            AchievementCenter.shared.notePlatform(current)
+            await status.refresh()
+        }
         .sheet(isPresented: $showLogin) {
             CoreLoginSheet(platform: platform)
                 .onDisappear {
@@ -75,6 +79,7 @@ struct PlatformDiscoverView: View {
                     DS.tick()
                     search.clear()
                     current = item.id
+                    AchievementCenter.shared.notePlatform(item.id)
                 } label: {
                     if item.id == current {
                         Label(item.name, systemImage: "checkmark")

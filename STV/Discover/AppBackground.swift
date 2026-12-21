@@ -19,6 +19,7 @@ final class AppBackgroundStore: ObservableObject {
         didSet {
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
             refreshActive()
+            if enabled { AchievementCenter.shared.note("decor.background") }
         }
     }
     @Published var blur: Double {

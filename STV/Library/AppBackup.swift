@@ -305,6 +305,8 @@ enum AppBackup {
         var adStripEnabled: Bool? = nil
         /// 配置类集合的删除记录（集合名 → 条目 id → 删除时间毫秒），见 `shared/sync/README.md`。
         var configTombstones: [String: [String: Int64]]? = nil
+        /// 成就徽章：解锁记录、连续天数、佩戴选择与行为标记。
+        var achievements: AchievementArchive? = nil
     }
 
     struct RestoreSummary: Equatable {
@@ -1246,13 +1248,19 @@ enum AppBackup {
             homePrefs: homePrefs,
             // 导出持久化的黄果开关（与 Android「显示成人片源」对应），不混入本次会话的面容解锁状态。
             adultUnlocked: gate.huangguo,
-            adStripEnabled: HLSAdFilter.enabled
+            adStripEnabled: HLSAdFilter.enabled,
+            achievements: AchievementCenter.shared.exportArchive()
         )
     }
 
     @MainActor
     private static func applyPortable(_ portable: PortableData) {
         let d = UserDefaults.standard
+
+        // 0. 成就徽章：并入还原，避免换机丢徽章
+        if let archive = portable.achievements {
+            AchievementCenter.shared.importArchive(archive)
+        }
 
         // 1. Watch progress + LWW deletion tombstones
         let incProgs = portable.progress ?? []

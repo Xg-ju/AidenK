@@ -78,6 +78,7 @@ final class AppThemeStore: ObservableObject {
     @Published var appearance: AppAppearanceMode {
         didSet {
             UserDefaults.standard.set(appearance.rawValue, forKey: Self.appearanceKey)
+            if appearance != .system { AchievementCenter.shared.note("decor.appearance") }
             StatusBarGate.shared.refreshAppearance(animated: false, reason: "appearanceChanged")
         }
     }
@@ -191,6 +192,9 @@ enum STVTheme {
     /// 状态色。
     static let danger = rgba(light: (214, 58, 58, 1), dark: (255, 107, 107, 1))
     static let dangerSoft = rgba(light: (214, 58, 58, 0.11), dark: (255, 107, 107, 0.16))
+    /// 徽章稀有度里的铂金 / 钻石。
+    static let platinum = rgba(light: (126, 140, 165, 1), dark: (188, 202, 226, 1))
+    static let diamond = rgba(light: (54, 148, 178, 1), dark: (120, 226, 240, 1))
     static var warning: Color { accentWarm }
     static var success: Color { ok }
     /// 玻璃面：侧栏 / 底栏 / 弹窗的填充与描边。

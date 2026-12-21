@@ -49,6 +49,7 @@ struct RootTabView: View {
     @ObservedObject private var background = AppBackgroundStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
     @ObservedObject private var nav = NavPrefsStore.shared
+    @ObservedObject private var achievements = AchievementCenter.shared
     @State private var drawerOpen = false
     @State private var tab: Int
     @State private var previousTab: Int
@@ -154,6 +155,14 @@ struct RootTabView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
 
+            if !achievements.celebrating.isEmpty {
+                BadgeCelebrationOverlay(badges: achievements.celebrating) {
+                    achievements.dismissCelebration()
+                }
+                .transition(.opacity)
+                .zIndex(20)
+            }
+
             GeometryReader { geo in
                 let viewport = LayoutMetrics.resolveViewportSize(stable: stableViewportSize, fallback: geo.size)
                 let metrics = LayoutMetrics(width: viewport.width, height: viewport.height)
@@ -250,6 +259,7 @@ struct RootTabView: View {
                         }
                     }
                     .compatOnChange(of: tab) { next in
+                        AchievementCenter.shared.noteTab(next)
                         let oldIdx = navItems.firstIndex(where: { $0.id == previousTab }) ?? previousTab
                         let newIdx = navItems.firstIndex(where: { $0.id == next }) ?? next
                         tabDirection = newIdx >= oldIdx ? 1 : -1
@@ -273,6 +283,7 @@ struct RootTabView: View {
                     .compatOnChange(of: colorScheme) { _ in
                         StatusBarGate.shared.refreshAppearance()
                     }
+                    .task { AchievementCenter.shared.appDidOpen() }
                     if !useNativeLiquidTabBar && railEnabled {
                         GlassNavigationRail(
                             selection: $tab,
@@ -284,7 +295,12 @@ struct RootTabView: View {
                                 withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { nav.collapsed.toggle() }
                             },
                             onResize: { w in
-                                nav.width = NavPrefsStore.clamp(w, viewportWidth: viewport.width)
+                                let clamped = NavPrefsStore.clamp(w, viewportWidth: viewport.width)
+                                nav.width = clamped
+                                if clamped <= NavPrefsStore.minWidth + 0.5
+                                    || clamped >= NavPrefsStore.upperBound(viewportWidth: viewport.width) - 0.5 {
+                                    achievements.note("sidebar.edge")
+                                }
                             },
                             onResizeEnd: { nav.persistWidth() }
                         ) { i in

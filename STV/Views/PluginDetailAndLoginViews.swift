@@ -287,6 +287,7 @@ struct PluginSubscriptionDetailView: View {
     }
 
     private func installBatch(_ entries: [PluginSubscription.Entry], subURL: String) {
+        AchievementCenter.shared.note("plugin.imported")
         let total = entries.count
         busyLabel = "正在下载插件 0/\(total)…"
         busy = "prepare"; message = nil

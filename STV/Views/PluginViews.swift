@@ -1104,6 +1104,7 @@ struct PluginsView: View {
     }
 
     private func installAllBundled(_ list: [(name: String, manifest: PluginManifest, data: Data)]) {
+        AchievementCenter.shared.note("plugin.imported")
         busy = "prepare"; message = nil
         Task {
             var prepared: [PendingInstall] = []

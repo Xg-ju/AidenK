@@ -25,7 +25,10 @@ final class LocalProfileStore: ObservableObject {
 
     /// 头像形状（@AppStorage("avatarShape") 同一份 key）。
     @Published var avatarShape: AvatarShape {
-        didSet { UserDefaults.standard.set(avatarShape.rawValue, forKey: Self.shapeKey) }
+        didSet {
+            UserDefaults.standard.set(avatarShape.rawValue, forKey: Self.shapeKey)
+            if avatarShape != .circle { AchievementCenter.shared.note("decor.shape") }
+        }
     }
 
     /// 个性标签：1～12 字、去重、最多 8 个。
@@ -79,6 +82,7 @@ final class LocalProfileStore: ObservableObject {
         guard !v.isEmpty, v.count <= Self.tagLimit, !tags.contains(v), tags.count < Self.maxTags else { return false }
         tags.append(v)
         persistTags()
+        AchievementCenter.shared.note("identity.tags")
         return true
     }
 
@@ -104,6 +108,7 @@ final class LocalProfileStore: ObservableObject {
 
     func setAvatar(_ image: UIImage) {
         avatar = image
+        AchievementCenter.shared.note("identity.avatar")
         guard let url = Self.fileURL else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = image.jpegData(compressionQuality: 0.9) {
@@ -132,7 +137,8 @@ struct ProfileAccountSection: View {
     @State private var toast: String?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        VStack(spacing: 10) {
+          HStack(alignment: .top, spacing: 14) {
             avatar
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
@@ -153,6 +159,7 @@ struct ProfileAccountSection: View {
                 }
 
                 tagsRow
+                PinnedBadgesRow()
 
                 HStack(spacing: 6) {
                     Text("已使用 \(store.daysUsed) 天")
@@ -168,6 +175,8 @@ struct ProfileAccountSection: View {
                 }
             }
             Spacer(minLength: 0)
+          }
+          AchievementCardRow()
         }
         .padding(14)
         .dsCard(24)

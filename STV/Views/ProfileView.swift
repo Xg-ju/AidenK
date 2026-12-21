@@ -155,6 +155,8 @@ struct ProfileView: View {
     private var versionFooter: some View {
         Text("所有数据由本机直连上游，观看记录和收藏只保存在本机。\n\(Self.versionText)")
             .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.tertiary).lineSpacing(3).padding(.horizontal, 20)
+            .contentShape(Rectangle())
+            .onTapGesture { AchievementCenter.shared.bump("version.tap", threshold: 7) }
     }
 
     static var versionText: String {
@@ -172,6 +174,7 @@ struct ProfileView: View {
         defer { backupBusy = nil }
         do {
             let url = try await AppBackup.exportTemporaryFile()
+            AchievementCenter.shared.note("backup.used")
             await SystemFilePicker.shareFile(url)
         } catch {
             message = "备份失败：\(error.localizedDescription)"
@@ -189,6 +192,7 @@ struct ProfileView: View {
                 try SystemFilePicker.readAndClean(url, maxBytes: 128 << 20)
             }.value
             let summary = try await AppBackup.restore(from: loaded.data)
+            AchievementCenter.shared.note("backup.used")
             refreshTick += 1
             message = summary.toastText
         } catch CocoaError.fileReadTooLarge {
