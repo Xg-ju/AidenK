@@ -829,7 +829,7 @@ struct LiquidGlassIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: size * 0.42, weight: .semibold))
+                .font(.stv(size * 0.42, weight: .semibold))
                 .foregroundStyle(tint ?? (selected ? STVTheme.accent : (onMedia ? Color.white : STVTheme.text)))
                 .frame(width: size, height: size)
                 .modifier(LiquidCircleGround(onGlass: onGlass, onMedia: onMedia))

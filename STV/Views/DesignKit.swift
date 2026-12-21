@@ -84,7 +84,7 @@ private struct DSFont: ViewModifier {
         if let family = AppFontStore.activeFamily {
             content.font(.custom(family, size: size).weight(weight))
         } else {
-            content.font(.system(size: size, weight: weight))
+            content.font(.stv(size, weight: weight))
         }
     }
 }
@@ -265,14 +265,14 @@ struct UnderlineTabLabel: View {
         // Hidden sizer drives neighbor spacing while the overlaid `.fixedSize()` layers morph smoothly
         // via `scaleEffect`, preventing CoreText from clipping CJK characters (e.g. "AI" + "剧") mid-spring.
         Text(title)
-            .font(.system(size: on ? activeSize : idleSize, weight: on ? activeWeight : .regular))
+            .font(.stv(on ? activeSize : idleSize, weight: on ? activeWeight : .regular))
             .tracking(on && !small ? 0.2 : 0)
             .lineLimit(1)
             .fixedSize()
             .hidden()
             .overlay(alignment: align) {
                 Text(title)
-                    .font(.system(size: activeSize, weight: activeWeight))
+                    .font(.stv(activeSize, weight: activeWeight))
                     .tracking(!small ? 0.2 : 0)
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -282,7 +282,7 @@ struct UnderlineTabLabel: View {
             }
             .overlay(alignment: align) {
                 Text(title)
-                    .font(.system(size: idleSize, weight: .regular))
+                    .font(.stv(idleSize, weight: .regular))
                     .foregroundStyle(inkOff)
                     .lineLimit(1)
                     .fixedSize()
@@ -352,7 +352,7 @@ struct SegmentedTabs<T: Hashable>: View {
                     triggerCapsuleStretch()
                 } label: {
                     Text(label(it))
-                        .font(.system(size: 13.5, weight: on ? .bold : .medium))
+                        .font(.stv(13.5, weight: on ? .bold : .medium))
                         .foregroundStyle(on ? STVTheme.text : STVTheme.secondary)
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 6)
@@ -494,7 +494,7 @@ struct CountLabel: View {
     var body: some View {
         HStack(spacing: 5) {
             Text(title)
-            Text("\(count)").font(.system(size: 12, weight: .medium)).opacity(0.72)
+            Text("\(count)").font(.stv(12, weight: .medium)).opacity(0.72)
         }
     }
 }
@@ -557,7 +557,7 @@ struct RoundIconButton: View {
     @Environment(\.onGlass) private var onGlass
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemName).font(.system(size: size * 0.40, weight: .semibold))
+            Image(systemName: systemName).font(.stv(size * 0.40, weight: .semibold))
                 .foregroundStyle(tone == .accent ? STVTheme.accent : tone == .overlay ? .white : STVTheme.text)
                 .frame(width: size, height: size)
                 .modifier(LiquidCircleGround(onGlass: onGlass, onMedia: tone == .overlay))
@@ -577,9 +577,9 @@ struct CapsuleLabel: View {
     @Environment(\.appVisualTheme) private var visualTheme
     var body: some View {
         let label = HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.secondary) }
-            Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
-            if let trailingIcon { Image(systemName: trailingIcon).font(.system(size: 11, weight: .semibold)).foregroundStyle(STVTheme.secondary) }
+            if let icon { Image(systemName: icon).font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.secondary) }
+            Text(title).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
+            if let trailingIcon { Image(systemName: trailingIcon).font(.stv(11, weight: .semibold)).foregroundStyle(STVTheme.secondary) }
         }
         .padding(.horizontal, 14).frame(height: 40)
         .contentShape(Capsule())
@@ -609,8 +609,8 @@ struct PillButtonLabel: View {
     var body: some View {
         let h = height ?? (small ? 32 : 48)
         let label = HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.system(size: small ? 10.5 : 12.5, weight: .bold)) }
-            Text(title).font(.system(size: small ? 13 : 15.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+            if let icon { Image(systemName: icon).font(.stv(small ? 10.5 : 12.5, weight: .bold)) }
+            Text(title).font(.stv(small ? 13 : 15.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(tone == .accent ? STVTheme.onAccent : tone == .ink ? STVTheme.bg : Color(red: 0.039, green: 0.039, blue: 0.047))
         .padding(.horizontal, small ? 14 : 22)
@@ -629,8 +629,8 @@ struct PillButtonPlain: View {
     var expand = true
     var body: some View {
         HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.system(size: 14, weight: .semibold)) }
-            Text(title).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            if let icon { Image(systemName: icon).font(.stv(14, weight: .semibold)) }
+            Text(title).font(.stv(16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(STVTheme.text)
         .padding(.horizontal, 18)
@@ -769,8 +769,8 @@ struct DSBarLabel: View {
     @Environment(\.appVisualTheme) private var visualTheme
     var body: some View {
         let label = Group {
-            if let systemName { Image(systemName: systemName).font(.system(size: 16, weight: .semibold)) }
-            else if let title { Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1).fixedSize() }
+            if let systemName { Image(systemName: systemName).font(.stv(16, weight: .semibold)) }
+            else if let title { Text(title).font(.stv(14, weight: .semibold)).lineLimit(1).fixedSize() }
         }
         .foregroundStyle(tint ?? STVTheme.text)
         .padding(.horizontal, systemName == nil ? 14 : 0)
@@ -827,8 +827,8 @@ struct DSSearchBarLabel: View {
     var ink: Color? = nil
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold))
-            Text(placeholder).font(.system(size: 14.5, weight: .regular)).lineLimit(1)
+            Image(systemName: "magnifyingglass").font(.stv(15, weight: .semibold))
+            Text(placeholder).font(.stv(14.5, weight: .regular)).lineLimit(1)
             Spacer(minLength: 0)
         }
         .foregroundStyle(ink ?? STVTheme.secondary)
@@ -875,11 +875,11 @@ struct MoreLabel: View {
     var icon: String? = nil
     var body: some View {
         HStack(spacing: 1) {
-            if let icon { Image(systemName: icon).font(.system(size: 12, weight: .medium)).padding(.trailing, 3) }
+            if let icon { Image(systemName: icon).font(.stv(12, weight: .medium)).padding(.trailing, 3) }
             Text(title)
-            if icon == nil { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)) }
+            if icon == nil { Image(systemName: "chevron.right").font(.stv(10, weight: .semibold)) }
         }
-        .font(.system(size: 13)).foregroundStyle(STVTheme.secondary)
+        .font(.stv(13)).foregroundStyle(STVTheme.secondary)
         .contentShape(Rectangle().inset(by: -10))
     }
 }
@@ -890,7 +890,7 @@ struct MoreLabel: View {
 struct DSTag: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+        Text(text).font(.stv(11)).foregroundStyle(STVTheme.secondary).lineLimit(1)
             .padding(.horizontal, 7).frame(height: 20)
             .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
@@ -908,7 +908,7 @@ struct DSStatus: View {
         case .muted: (STVTheme.tertiary, STVTheme.glass)
         case .accent: (STVTheme.accent, STVTheme.accentSoft)
         }
-        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(fg).lineLimit(1)
+        Text(text).font(.stv(11, weight: .semibold)).foregroundStyle(fg).lineLimit(1)
             .padding(.horizontal, 7).frame(height: 20)
             .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
@@ -920,8 +920,8 @@ struct DSHeroTag: View {
     var trailingIcon: String? = nil
     var body: some View {
         HStack(spacing: 4) {
-            Text(text).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
-            if let trailingIcon { Image(systemName: trailingIcon).font(.system(size: 9, weight: .bold)) }
+            Text(text).font(.stv(11.5, weight: .semibold)).lineLimit(1)
+            if let trailingIcon { Image(systemName: trailingIcon).font(.stv(9, weight: .bold)) }
         }
         .foregroundStyle(STVTheme.accent)
         .padding(.horizontal, 9).frame(height: 24)
@@ -956,7 +956,7 @@ struct MiniButtonLabel: View {
     var tint: Color = STVTheme.accent
     var ground: Color = STVTheme.accentSoft
     var body: some View {
-        Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint).lineLimit(1)
+        Text(title).font(.stv(13, weight: .semibold)).foregroundStyle(tint).lineLimit(1)
             .padding(.horizontal, 12).frame(height: 30)
             .background(Capsule().fill(ground))
             .contentShape(Capsule().inset(by: -7))
@@ -971,7 +971,7 @@ struct IconWell: View {
     var tint: Color = STVTheme.accent
     var ground: Color = STVTheme.accentSoft
     var body: some View {
-        Image(systemName: systemName).font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(tint)
+        Image(systemName: systemName).font(.stv(size * 0.46, weight: .semibold)).foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(ground, in: RoundedRectangle(cornerRadius: corner ?? size / 2, style: .continuous))
             .overlay {
@@ -1014,7 +1014,7 @@ struct PosterRankNumeral: View {
                         .padding(1)
                 }
                 Text("\(rank)")
-                    .font(.system(size: rank <= 3 ? 14 : 12.5, weight: .black, design: .rounded))
+                    .font(.stv(rank <= 3 ? 14 : 12.5, weight: .black, design: .rounded))
                     .foregroundStyle(rank <= 3 ? accent : .white)
             }
             .frame(width: rank <= 3 ? 28 : 24, height: rank <= 3 ? 28 : 24)
@@ -1041,14 +1041,14 @@ struct PosterArt: View {
             .overlay(alignment: .topLeading) { if let rank { PosterRankNumeral(rank: rank) } }
             .overlay(alignment: .topTrailing) {
                 if series.isNew {
-                    Text("新剧").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white)
+                    Text("新剧").font(.stv(10.5, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 6).frame(height: 18)
                         .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 5)).padding(6)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if showEpisodes, let e = DS.episodes(series) {
-                    Text(e).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.94))
+                    Text(e).font(.stv(11, weight: .medium)).foregroundStyle(.white.opacity(0.94))
                         .shadow(color: .black.opacity(0.60), radius: 2, y: 1)
                         .lineLimit(1)
                         .padding(.trailing, 8).padding(.bottom, 7)
@@ -1068,11 +1068,11 @@ struct PosterCellView: View {
         NavigationLink(value: Route.series(series)) {
             VStack(alignment: .leading, spacing: 0) {
                 PosterArt(series: series, rank: rank).continuityZoomSource(series.id, in: ns)
-                Text(series.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
+                Text(series.title).font(.stv(14, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                     .padding(.top, 7)
                 let sub = subtitle ?? DS.heat(series)
                 if !sub.isEmpty {
-                    Text(sub).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
+                    Text(sub).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1).padding(.top, 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1090,12 +1090,12 @@ struct RankListRow: View {
     var body: some View {
         NavigationLink(value: Route.series(series)) {
             HStack(spacing: 12) {
-                Text("\(rank)").font(.system(size: 20, weight: .heavy)).italic()
+                Text("\(rank)").font(.stv(20, weight: .heavy)).italic()
                     .foregroundStyle(STVTheme.rankColor(rank)).frame(width: 26)
                     .minimumScaleFactor(0.6).lineLimit(1)
                 CoverView(url: series.cover, corner: 9, maxPixelSize: CoverPixels.thumb).frame(width: 62, height: 84).continuityZoomSource(series.id, in: ns)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(series.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(series.title).font(.stv(16, weight: .semibold)).foregroundStyle(STVTheme.text).lineLimit(1)
                     let tags = Array((series.tags + (series.isNew ? ["新剧"] : [])).prefix(3))
                     if !tags.isEmpty {
                         HStack(spacing: 5) { ForEach(tags, id: \.self) { DSTag(text: $0) } }.padding(.top, 6)
@@ -1104,13 +1104,13 @@ struct RankListRow: View {
                         if let e = DS.episodes(series) { Text(e) }
                         if series.playCount > 0 {
                             HStack(spacing: 2) {
-                                Image(systemName: "flame").font(.system(size: 11, weight: .semibold))
+                                Image(systemName: "flame").font(.stv(11, weight: .semibold))
                                 Text(DS.count(series.playCount))
                             }
                             .fontWeight(.semibold).foregroundStyle(STVTheme.accentWarm)
                         }
                     }
-                    .font(.system(size: 12)).foregroundStyle(STVTheme.secondary).padding(.top, 7)
+                    .font(.stv(12)).foregroundStyle(STVTheme.secondary).padding(.top, 7)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

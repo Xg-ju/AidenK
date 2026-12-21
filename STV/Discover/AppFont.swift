@@ -136,6 +136,17 @@ final class AppFontStore: ObservableObject {
     }
 }
 
+extension Font {
+    /// 全局字体入口：设了自定义字体就用它，否则回落系统字体。
+    /// `design` 不是 `.default`（等宽代码块）时保持系统字体，避免等宽排版被打乱。
+    static func stv(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        if design == .default, let family = AppFontStore.activeFamily {
+            return .custom(family, size: size).weight(weight)
+        }
+        return .system(size: size, weight: weight, design: design)
+    }
+}
+
 /// 设置 - 外观与主题 里的「自定义字体」面板。
 struct AppFontSettingsView: View {
     @ObservedObject private var store = AppFontStore.shared
@@ -209,7 +220,7 @@ struct AppFontSettingsView: View {
                 Spacer(minLength: 8)
                 if active {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.stv(18, weight: .semibold))
                         .foregroundStyle(STVTheme.accent)
                 }
             }

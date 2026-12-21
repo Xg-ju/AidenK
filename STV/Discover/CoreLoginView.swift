@@ -30,7 +30,7 @@ struct CoreLoginSheet: View {
                 VStack(spacing: 10) {
                     if let error {
                         Text(error)
-                            .font(.footnote)
+                            .font(.stv(13))
                             .foregroundStyle(STVTheme.accentWarm)
                             .multilineTextAlignment(.center)
                     }
@@ -40,7 +40,7 @@ struct CoreLoginSheet: View {
                         HStack(spacing: 8) {
                             if busy { ProgressView().tint(STVTheme.onAccent) }
                             Text(busy ? "正在导入登录…" : "我已登录，导入 \(platform.name)")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.stv(16, weight: .semibold))
                         }
                         .foregroundStyle(STVTheme.onAccent)
                         .frame(maxWidth: .infinity)
@@ -51,7 +51,7 @@ struct CoreLoginSheet: View {
                     .disabled(busy)
 
                     Text("只取 \(platform.cookieHost ?? "该平台") 的登录 Cookie，存在本机内核里，不上传。")
-                        .font(.caption2)
+                        .font(.stv(11))
                         .foregroundStyle(STVTheme.tertiary)
                 }
                 .padding(16)

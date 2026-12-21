@@ -76,12 +76,12 @@ struct PluginSubscriptionDetailView: View {
                         HStack(spacing: 8) {
                             Circle().fill(sub.error != nil ? DSTone.danger : STVTheme.ok).frame(width: 8, height: 8)
                             Text(sub.error ?? "共 \(visibleEntries.count) 个插件 · 已安装 \(visibleEntries.filter { store.plugin($0.id) != nil }.count) 个")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.stv(13, weight: .medium))
                                 .foregroundStyle(sub.error != nil ? STVTheme.accentWarm : STVTheme.secondary)
                             Spacer(minLength: 0)
                         }
                         Text(sub.url)
-                            .font(.system(size: 11.5, design: .monospaced))
+                            .font(.stv(11.5, design: .monospaced))
                             .foregroundStyle(STVTheme.tertiary)
                             .textSelection(.enabled)
                         if actionable.count > 1 {
@@ -89,8 +89,8 @@ struct PluginSubscriptionDetailView: View {
                                 installBatch(actionable, subURL: sub.url)
                             } label: {
                                 HStack(spacing: 6) {
-                                    Image(systemName: "square.and.arrow.down.on.square").font(.system(size: 13, weight: .semibold))
-                                    Text("安装 / 更新当前筛选（\(actionable.count)）").font(.system(size: 13.5, weight: .semibold))
+                                    Image(systemName: "square.and.arrow.down.on.square").font(.stv(13, weight: .semibold))
+                                    Text("安装 / 更新当前筛选（\(actionable.count)）").font(.stv(13.5, weight: .semibold))
                                 }
                                 .foregroundStyle(STVTheme.onAccent)
                                 .frame(maxWidth: .infinity, minHeight: 38)
@@ -184,7 +184,7 @@ struct PluginSubscriptionDetailView: View {
                 } label: {
                     Group {
                         if busy == "refresh" { DSSpinner(size: 15) }
-                        else { Image(systemName: "arrow.clockwise").font(.system(size: 14.5, weight: .semibold)).foregroundStyle(STVTheme.text) }
+                        else { Image(systemName: "arrow.clockwise").font(.stv(14.5, weight: .semibold)).foregroundStyle(STVTheme.text) }
                     }
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(STVTheme.glass))
@@ -193,7 +193,7 @@ struct PluginSubscriptionDetailView: View {
                 .disabled(busy != nil)
 
                 Button { confirmDelete = true } label: {
-                    Image(systemName: "trash").font(.system(size: 14, weight: .semibold)).foregroundStyle(DSTone.danger)
+                    Image(systemName: "trash").font(.stv(14, weight: .semibold)).foregroundStyle(DSTone.danger)
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(DSTone.dangerSoft))
                 }
@@ -245,17 +245,17 @@ struct PluginSubscriptionDetailView: View {
             IconWell(systemName: pType.iconName, size: 32, corner: 9, tint: pType.tintColor, ground: pType.softColor)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(e.name).font(.system(size: 15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
+                    Text(e.name).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(1)
                     if let ver = e.version {
-                        Text("v\(ver)").font(.system(size: 11.5)).foregroundStyle(STVTheme.tertiary)
+                        Text("v\(ver)").font(.stv(11.5)).foregroundStyle(STVTheme.tertiary)
                     }
                     if e.adult ?? true { DSTag(text: "18+") }
                 }
                 if let fromOther {
                     Text("已由「\(fromOther)」安装 v\(inst?.manifest.version ?? "")")
-                        .font(.system(size: 11.5)).foregroundStyle(STVTheme.accentWarm).lineLimit(1)
+                        .font(.stv(11.5)).foregroundStyle(STVTheme.accentWarm).lineLimit(1)
                 } else if let desc = e.description, !desc.isEmpty {
-                    Text(desc).font(.system(size: 12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                    Text(desc).font(.stv(12)).foregroundStyle(STVTheme.secondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 4)
@@ -265,7 +265,7 @@ struct PluginSubscriptionDetailView: View {
                 } label: { MiniButtonLabel(title: "更新 \(e.version ?? "")") }
                     .buttonStyle(PressScale())
             } else if inst != nil {
-                Text("已安装").font(.system(size: 12, weight: .medium)).foregroundStyle(STVTheme.tertiary)
+                Text("已安装").font(.stv(12, weight: .medium)).foregroundStyle(STVTheme.tertiary)
             } else {
                 Button {
                     prepareOne(manifestURL: targetURL, origin: "订阅：" + subURL)
@@ -404,7 +404,7 @@ struct PluginConsentSheet: View {
 
     private func line(_ t: String, _ icon: String, _ tint: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 14, weight: .medium)).foregroundStyle(tint).frame(width: 20).accessibilityHidden(true)
+            Image(systemName: icon).font(.stv(14, weight: .medium)).foregroundStyle(tint).frame(width: 20).accessibilityHidden(true)
             Text(t).dsFont(14, relativeTo: .subheadline).foregroundStyle(tint == STVTheme.text ? STVTheme.text : tint).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -532,7 +532,7 @@ struct PluginDetailView: View {
                                     CoverView(url: prof.avatarUrl, corner: 20, maxPixelSize: CoverPixels.thumb).frame(width: 40, height: 40)
                                 } else {
                                     Circle().fill(STVTheme.accentSoft).frame(width: 40, height: 40)
-                                        .overlay(Text(String(prof.nickname.prefix(1))).font(.subheadline.weight(.bold)).foregroundStyle(STVTheme.accent))
+                                        .overlay(Text(String(prof.nickname.prefix(1))).font(.stv(15, weight: .bold)).foregroundStyle(STVTheme.accent))
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(prof.nickname).dsFont(16, .semibold).foregroundStyle(STVTheme.text).lineLimit(1)
@@ -742,7 +742,7 @@ struct PluginLoginSheet: View {
         DSSheet("\(pluginName) Cookie 登录", subtitle: "粘贴浏览器登录后复制的 Cookie（支持 k=v; 文本或 JSON）", onClose: { dismiss() }) {
             VStack(alignment: .leading, spacing: 14) {
                 TextEditor(text: $manualCookie)
-                    .font(.system(size: 13, design: .monospaced))
+                    .font(.stv(13, design: .monospaced))
                     .frame(height: 150)
                     .padding(8)
                     .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -814,7 +814,7 @@ struct PluginLoginSheet: View {
                             DSSpinner(size: 28)
                         } else {
                             Image(systemName: "qrcode")
-                                .font(.system(size: 48))
+                                .font(.stv(48))
                                 .foregroundStyle(STVTheme.tertiary)
                         }
                         if expired {

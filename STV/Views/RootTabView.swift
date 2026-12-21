@@ -156,9 +156,14 @@ struct RootTabView: View {
                 let viewport = LayoutMetrics.resolveViewportSize(stable: stableViewportSize, fallback: geo.size)
                 let metrics = LayoutMetrics(width: viewport.width, height: viewport.height)
             let navItems = Self.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
-            // 所有界面统一使用自绘的悬浮导航（底部胶囊 / iPad 悬浮轨），
-            // 不再回落到系统 tab bar —— 系统栏在 iOS 26 上会把「发现」页的沉浸式布局挤变形。
-            let useNativeLiquidTabBar = false
+            let useNativeLiquidTabBar: Bool = {
+                #if compiler(>=6.2)
+                if #available(iOS 26.0, *) {
+                    return theme.visualTheme == .liquidGlass
+                }
+                #endif
+                return false
+            }()
             let showNav = RootTabNavVisibility.shouldShowNav(pathIsEmpty: paths[tab].isEmpty, atRoot: atRoot[tab])
             let showRail = showNav && metrics.useRail && !useNativeLiquidTabBar
             let showBottomBar = showNav && !metrics.useRail && !useNativeLiquidTabBar
@@ -1239,11 +1244,11 @@ private struct NavBarItem: View {
                     YMTabIcon(glyph: glyph, size: 21, active: on)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: 17, weight: on ? .semibold : .regular))
+                        .font(.stv(17, weight: on ? .semibold : .regular))
                         .frame(height: 21)
                 }
                 Text(title)
-                    .font(.system(size: 10, weight: on ? .bold : .medium))
+                    .font(.stv(10, weight: on ? .bold : .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }

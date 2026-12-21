@@ -34,6 +34,7 @@ struct ProfileView: View {
                     HStack(alignment: .top, spacing: 20) {
                         VStack(alignment: .leading, spacing: 22) {
                             ProfileAccountSection()
+                            PlatformAccountsCard()
                             PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
                             ProfileLibrary(compactGrid: true)
                             ProfileLinks(refreshTick: refreshTick)
@@ -54,6 +55,7 @@ struct ProfileView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 24) {
                         ProfileAccountSection()
+                        PlatformAccountsCard()
                         PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
                         ProfileLibrary()
                         ProfileAppearanceSection()
@@ -226,7 +228,7 @@ private struct PluginAccountsSection: View {
                             .dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
+                    Image(systemName: "chevron.right").font(.stv(13, weight: .semibold)).foregroundStyle(STVTheme.tertiary)
                 }
                 .padding(14)
                 .dsCard(20)
@@ -263,7 +265,7 @@ private struct PluginAccountsSection: View {
                     CoverView(url: prof.avatarUrl, corner: 24, maxPixelSize: CoverPixels.thumb).frame(width: 48, height: 48)
                 } else {
                     Circle().fill(STVTheme.accentSoft).frame(width: 48, height: 48)
-                        .overlay(Text(String(prof.nickname.prefix(1))).font(.headline).foregroundStyle(STVTheme.accent))
+                        .overlay(Text(String(prof.nickname.prefix(1))).font(.stv(17, weight: .semibold)).foregroundStyle(STVTheme.accent))
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
@@ -382,87 +384,61 @@ private struct ProfileAppearanceSection: View {
                     idPrefix: "profile.appearance"
                 )
 
-                Button {
-                    DS.tick()
-                    showBackground = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(STVTheme.accent)
-                        Text("自定义背景")
-                            .dsFont(15, .medium, relativeTo: .subheadline)
-                            .foregroundStyle(STVTheme.text)
-                        Spacer()
-                        Text(AppBackgroundStore.shared.enabled ? "已开启" : "未开启")
-                            .dsFont(13, relativeTo: .footnote)
-                            .foregroundStyle(STVTheme.tertiary)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(STVTheme.tertiary)
+                VStack(spacing: 8) {
+                    Button {
+                        DS.tick()
+                        showFonts = true
+                    } label: {
+                        appearanceRow(icon: "textformat", title: "自定义字体", value: fonts.selectedID ?? "系统字体")
                     }
-                    .frame(height: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $showBackground) {
-                    NavigationStack {
-                        ScrollView {
-                            AppBackgroundSettingsView()
-                                .padding(16)
-                        }
-                        .background(STVTheme.bg.ignoresSafeArea())
-                        .navigationTitle("自定义背景")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .navigationBarTrailing) {
-                                Button("完成") { showBackground = false }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("profile.fonts")
+                    .sheet(isPresented: $showFonts) {
+                        NavigationStack {
+                            ScrollView {
+                                AppFontSettingsView()
+                            }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("自定义字体")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) {
+                                    Button("完成") { showFonts = false }
+                                }
                             }
                         }
+                        .presentationDetents([.medium, .large])
                     }
-                    .presentationDetents([.medium, .large])
-                }
 
-                Button {
-                    DS.tick()
-                    showFonts = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "textformat")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(STVTheme.accent)
-                        Text("自定义字体")
-                            .dsFont(15, .medium, relativeTo: .subheadline)
-                            .foregroundStyle(STVTheme.text)
-                        Spacer()
-                        Text(fonts.currentTitle)
-                            .dsFont(13, relativeTo: .footnote)
-                            .foregroundStyle(STVTheme.tertiary)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(STVTheme.tertiary)
+                    Divider()
+                        .overlay(STVTheme.cardBorder)
+
+                    Button {
+                        DS.tick()
+                        showBackground = true
+                    } label: {
+                        appearanceRow(icon: "photo.on.rectangle.angled", title: "自定义背景",
+                                      value: AppBackgroundStore.shared.enabled ? "已开启" : "未开启")
                     }
-                    .frame(height: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("profile.fonts")
-                .sheet(isPresented: $showFonts) {
-                    NavigationStack {
-                        ScrollView {
-                            AppFontSettingsView()
-                        }
-                        .background(STVTheme.bg.ignoresSafeArea())
-                        .navigationTitle("自定义字体")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .navigationBarTrailing) {
-                                Button("完成") { showFonts = false }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("profile.background")
+                    .sheet(isPresented: $showBackground) {
+                        NavigationStack {
+                            ScrollView {
+                                AppBackgroundSettingsView()
+                                    .padding(16)
+                            }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("自定义背景")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) {
+                                    Button("完成") { showBackground = false }
+                                }
                             }
                         }
+                        .presentationDetents([.medium, .large])
                     }
-                    .presentationDetents([.medium, .large])
                 }
             }
             .padding(14)
@@ -470,6 +446,28 @@ private struct ProfileAppearanceSection: View {
             .padding(.horizontal, 16)
         }
     }
+
+    private func appearanceRow(icon: String, title: String, value: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.stv(15, weight: .medium))
+                .foregroundStyle(STVTheme.accent)
+            Text(title)
+                .dsFont(15, .medium, relativeTo: .subheadline)
+                .foregroundStyle(STVTheme.text)
+            Spacer(minLength: 8)
+            Text(value)
+                .dsFont(13, relativeTo: .footnote)
+                .foregroundStyle(STVTheme.tertiary)
+                .lineLimit(1)
+            Image(systemName: "chevron.right")
+                .font(.stv(12, weight: .semibold))
+                .foregroundStyle(STVTheme.tertiary)
+        }
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+    }
+
 
     private func themeTile(_ option: AppVisualTheme) -> some View {
         let on = theme.visualTheme == option
@@ -541,16 +539,16 @@ private struct ProfileAppearanceSection: View {
 
                 HStack(spacing: 4) {
                     Text(option.title)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.stv(14, weight: .bold))
                         .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
                     Spacer(minLength: 0)
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.stv(15, weight: .semibold))
                         .foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
                 }
 
                 Text(option.subtitle)
-                    .font(.system(size: 11))
+                    .font(.stv(11))
                     .foregroundStyle(STVTheme.secondary)
                     .lineLimit(1)
             }

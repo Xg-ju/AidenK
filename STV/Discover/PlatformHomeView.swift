@@ -1,13 +1,31 @@
 import SwiftUI
 
+/// 发现页的搜索状态：搜索框画在「发现」页顶部（切换平台按钮右侧），
+/// 具体平台的内容页只负责按这个状态取数，所以换平台不会丢输入法焦点。
+final class PlatformSearchModel: ObservableObject {
+    @Published var keyword = ""
+    @Published var term: String?
+
+    func submit() {
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        term = trimmed.isEmpty ? nil : trimmed
+    }
+
+    func clear() {
+        keyword = ""
+        term = nil
+    }
+}
+
 /// 单个平台的内容页：频道 chip + 网格 + 平台内搜索，列表项进现有详情页与播放器。
 struct PlatformHomeView: View {
     let platform: DiscoverPlatform
+    @ObservedObject private var search: PlatformSearchModel
+    private let showsOwnSearch: Bool
+    private let reloadToken: Int
 
     @State private var categories: [SiteCategory] = []
     @State private var selected: SiteCategory?
-    @State private var keyword = ""
-    @State private var searchTerm: String?
     @State private var items: [HGSeries] = []
     @State private var page = 0
     @State private var hasMore = false
@@ -17,29 +35,41 @@ struct PlatformHomeView: View {
     @State private var signedIn = false
     @State private var showLogin = false
 
+    init(platform: DiscoverPlatform,
+         search: PlatformSearchModel = PlatformSearchModel(),
+         showsOwnSearch: Bool = true,
+         reloadToken: Int = 0) {
+        self.platform = platform
+        self._search = ObservedObject(wrappedValue: search)
+        self.showsOwnSearch = showsOwnSearch
+        self.reloadToken = reloadToken
+    }
+
     private var provider: SiteProvider? { Sites.provider(platform.source) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 8) {
-                    searchField
-                    if platform.supportsCookieLogin && !signedIn && MyDouyinCoreBuiltin.isLinked {
-                        Button {
-                            showLogin = true
-                        } label: {
-                            Text("登录")
-                                .dsFont(14, .semibold, relativeTo: .subheadline)
-                                .foregroundStyle(STVTheme.accent)
-                                .padding(.horizontal, 14)
-                                .frame(height: 42)
-                                .background(STVTheme.accentSoft, in: Capsule())
+                if showsOwnSearch {
+                    HStack(spacing: 8) {
+                        searchField
+                        if platform.supportsCookieLogin && !signedIn && MyDouyinCoreBuiltin.isLinked {
+                            Button {
+                                showLogin = true
+                            } label: {
+                                Text("登录")
+                                    .dsFont(14, .semibold, relativeTo: .subheadline)
+                                    .foregroundStyle(STVTheme.accent)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 42)
+                                    .background(STVTheme.accentSoft, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.top, 8)
+                    .padding(.trailing, 16)
                 }
-                .padding(.top, 8)
-                .padding(.trailing, 16)
                 chipBar
                 content
             }
@@ -61,6 +91,8 @@ struct PlatformHomeView: View {
             didBootstrap = true
             await bootstrap()
         }
+        .onChange(of: search.term) { _ in reload() }
+        .onChange(of: reloadToken) { _ in reload() }
         .refreshable { reload() }
         .accessibilityIdentifier("screen.platform")
     }
@@ -70,19 +102,18 @@ struct PlatformHomeView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.stv(14, weight: .semibold))
                 .foregroundStyle(STVTheme.tertiary)
-            TextField("在\(platform.name)里搜", text: $keyword)
+            TextField("在\(platform.name)里搜", text: $search.keyword)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .font(.subheadline)
+                .font(.stv(15))
                 .foregroundStyle(STVTheme.text)
                 .submitLabel(.search)
-                .onSubmit { runSearch() }
-            if searchTerm != nil || !keyword.isEmpty {
+                .onSubmit { search.submit() }
+            if search.term != nil || !search.keyword.isEmpty {
                 Button {
-                    keyword = ""
-                    searchTerm = nil
+                    search.clear()
                     reload()
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(STVTheme.tertiary)
@@ -101,14 +132,14 @@ struct PlatformHomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(categories, id: \.id) { category in
-                    let active = searchTerm == nil && (selected?.id ?? categories.first?.id) == category.id
+                    let active = search.term == nil && (selected?.id ?? categories.first?.id) == category.id
                     Button {
                         selected = category
-                        searchTerm = nil
+                        search.term = nil
                         reload()
                     } label: {
                         Text(category.title)
-                            .font(.system(size: 14, weight: active ? .semibold : .regular))
+                            .font(.stv(14, weight: active ? .semibold : .regular))
                             .foregroundStyle(active ? STVTheme.onAccent : STVTheme.text)
                             .padding(.horizontal, 14)
                             .frame(height: 32)
@@ -138,7 +169,7 @@ struct PlatformHomeView: View {
                 .padding(.top, 60)
         } else if items.isEmpty {
             DSEmptyState(
-                searchTerm == nil ? "这个频道还没有内容" : "没搜到相关结果",
+                search.term == nil ? "这个频道还没有内容" : "没搜到相关结果",
                 systemImage: "film.stack",
                 message: "换一个频道或关键词；已登录的账号能拿到更多内容。"
             )
@@ -180,13 +211,6 @@ struct PlatformHomeView: View {
         signedIn = value
     }
 
-    private func runSearch() {
-        let term = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return }
-        searchTerm = term
-        reload()
-    }
-
     private func reload() {
         page = 0
         hasMore = true
@@ -208,7 +232,7 @@ struct PlatformHomeView: View {
         }
         loading = true
         let category = selected ?? provider.categories.first ?? SiteCategory(id: "home", title: "精选", path: "home")
-        let term = searchTerm
+        let term = search.term
         Task {
             do {
                 let result: HGPage

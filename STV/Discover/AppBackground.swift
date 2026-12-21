@@ -107,7 +107,7 @@ struct AppBackgroundSettingsView: View {
 
             Toggle(isOn: $store.enabled) {
                 Text("启用自定义背景")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.stv(15, weight: .medium))
                     .foregroundStyle(STVTheme.text)
             }
             .tint(STVTheme.accent)
@@ -115,7 +115,7 @@ struct AppBackgroundSettingsView: View {
 
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                 Label(store.hasImage ? "更换图片" : "从相册选择图片", systemImage: "photo.on.rectangle.angled")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.stv(15, weight: .medium))
                     .foregroundStyle(STVTheme.onAccent)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
@@ -132,7 +132,7 @@ struct AppBackgroundSettingsView: View {
                     store.removeImage()
                 } label: {
                     Text("移除背景图")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.stv(15, weight: .medium))
                         .foregroundStyle(STVTheme.accentWarm)
                         .frame(maxWidth: .infinity)
                         .frame(height: 42)
@@ -174,10 +174,10 @@ struct AppBackgroundSettingsView: View {
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle")
-                        .font(.system(size: 22, weight: .regular))
+                        .font(.stv(22, weight: .regular))
                         .foregroundStyle(STVTheme.tertiary)
                     Text(store.hasImage ? "背景已关闭" : "还没有背景图")
-                        .font(.caption)
+                        .font(.stv(12))
                         .foregroundStyle(STVTheme.tertiary)
                 }
             }
@@ -189,7 +189,7 @@ struct AppBackgroundSettingsView: View {
     private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(title).font(.system(size: 14)).foregroundStyle(STVTheme.secondary)
+                Text(title).font(.stv(14)).foregroundStyle(STVTheme.secondary)
                 Spacer()
                 Text(String(format: "%.0f", value.wrappedValue.scaled(to: range)))
                     .font(.caption.monospacedDigit())

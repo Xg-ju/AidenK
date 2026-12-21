@@ -540,7 +540,7 @@ struct YMDoodleTabs<T: Hashable>: View {
                                         .frame(width: max(46, CGFloat(title(item).count * 16 + 18)), height: 28)
                                 }
                                 Text(title(item))
-                                    .font(.system(size: 14.5, weight: active ? .bold : .medium))
+                                    .font(.stv(14.5, weight: active ? .bold : .medium))
                                     .foregroundStyle(active ? YMTheme.fg(scheme) : YMTheme.secondary(scheme))
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
@@ -591,7 +591,7 @@ struct YMRankBadge: View {
                 YMScribbleCircle(seed: UInt64(rank * 31 + 5))
                     .stroke(tint, lineWidth: 1.3)
                 Text("\(rank)")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .font(.stv(11, weight: .heavy, design: .rounded))
                     .foregroundStyle(tint)
             }
             .frame(width: 20, height: 20)
@@ -630,7 +630,7 @@ struct YMPreviewCapsule: View {
     var label: String = "试听"
     var body: some View {
         Text(label)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.stv(10, weight: .semibold))
             .foregroundStyle(YMTheme.accent(scheme))
             .padding(.horizontal, 6)
             .frame(height: 17)
@@ -647,7 +647,7 @@ struct YMQualityBadge: View {
                 Circle().fill(YMTheme.lime).frame(width: 5.5, height: 5.5)
             }
             Text(label)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .font(.stv(11, weight: .semibold, design: .rounded))
                 .tracking(0.4)
                 .foregroundStyle(.white.opacity(0.92))
         }
@@ -741,7 +741,7 @@ struct YMCoverImage: View {
         )
         .overlay {
             Image(systemName: "music.note")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.stv(16, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.35))
         }
     }
@@ -823,11 +823,11 @@ struct YMDoodleCoverHalo: View {
             YMWobblyFrame(seed: seed ^ 0x55, inset: -14)
                 .stroke(YMTheme.lime.opacity(0.32), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, dash: [10, 8]))
             Image(systemName: "sparkle")
-                .font(.system(size: 14, weight: .light))
+                .font(.stv(14, weight: .light))
                 .foregroundStyle(YMTheme.lime.opacity(0.85))
                 .offset(x: 138, y: -124)
             Image(systemName: "moon.stars")
-                .font(.system(size: 13, weight: .light))
+                .font(.stv(13, weight: .light))
                 .foregroundStyle(Color.white.opacity(0.65))
                 .offset(x: -136, y: -116)
         }

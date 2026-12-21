@@ -162,7 +162,7 @@ struct CorePlatformDetailView: View {
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.stv(11, weight: .bold))
                                     .foregroundStyle(STVTheme.tertiary)
                             }
                             .padding(.horizontal, 12)

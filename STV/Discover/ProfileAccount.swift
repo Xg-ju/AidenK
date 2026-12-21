@@ -8,6 +8,15 @@ final class LocalProfileStore: ObservableObject {
     static let shared = LocalProfileStore()
 
     private static let nicknameKey = "stv.profile.nickname"
+    private static let signatureKey = "stv.profile.signature"
+    private static let firstLaunchKey = "stv.profile.firstLaunch"
+
+    /// 个性化签名：显示在「我的」平台账号卡片的那行副标题上。
+    @Published var signature: String {
+        didSet { UserDefaults.standard.set(signature, forKey: Self.signatureKey) }
+    }
+    /// 首次启动日期：本地记录，「已使用 N 天」按自然日算。
+    @Published private(set) var firstLaunch: Date
 
     @Published var nickname: String {
         didSet { UserDefaults.standard.set(nickname, forKey: Self.nicknameKey) }
@@ -21,9 +30,29 @@ final class LocalProfileStore: ObservableObject {
 
     private init() {
         nickname = UserDefaults.standard.string(forKey: Self.nicknameKey) ?? "我"
+        signature = UserDefaults.standard.string(forKey: Self.signatureKey) ?? ""
+        if let saved = UserDefaults.standard.object(forKey: Self.firstLaunchKey) as? Date {
+            firstLaunch = saved
+        } else {
+            firstLaunch = Date()
+            UserDefaults.standard.set(firstLaunch, forKey: Self.firstLaunchKey)
+        }
         if let url = Self.fileURL, let data = try? Data(contentsOf: url) {
             avatar = UIImage(data: data)
         }
+    }
+
+    /// 使用天数，从首次启动当天算起，最少 1 天。
+    var daysUsed: Int {
+        let cal = Calendar.current
+        let from = cal.startOfDay(for: firstLaunch)
+        let to = cal.startOfDay(for: Date())
+        let days = cal.dateComponents([.day], from: from, to: to).day ?? 0
+        return max(1, days + 1)
+    }
+
+    func setSignature(_ value: String) {
+        signature = value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func setAvatar(_ image: UIImage) {
@@ -46,56 +75,48 @@ final class LocalProfileStore: ObservableObject {
     }
 }
 
-/// 「我的」顶部的账号卡：头像可自定义上传，下面直接显示各平台登录状态。
+/// 「我的」顶部的账号卡：头像可自定义上传，昵称与个性签名都在这里。
 struct ProfileAccountSection: View {
     @ObservedObject private var store = LocalProfileStore.shared
-    @StateObject private var status = DiscoverStatusStore()
     @State private var picker: PhotosPickerItem?
-    @State private var loginPlatform: DiscoverPlatform?
-    @State private var signed: [String: Bool] = [:]
     @State private var editingName = false
     @State private var draftName = ""
     @State private var toast: String?
 
-    private var signedCount: Int { signed.values.filter { $0 }.count }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
-                avatar
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(store.nickname)
-                            .dsFont(19, .bold, relativeTo: .title3)
-                            .foregroundStyle(STVTheme.text)
-                        Button {
-                            draftName = store.nickname
-                            editingName = true
-                        } label: {
-                            Image(systemName: "pencil")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(STVTheme.tertiary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("修改昵称")
+        HStack(alignment: .top, spacing: 14) {
+            avatar
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(store.nickname)
+                        .dsFont(19, .bold, relativeTo: .title3)
+                        .foregroundStyle(STVTheme.text)
+                    Button {
+                        draftName = store.nickname
+                        editingName = true
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.stv(12, weight: .semibold))
+                            .foregroundStyle(STVTheme.tertiary)
                     }
-                    Text(MyDouyinCoreBuiltin.isLinked
-                         ? (signedCount == 0 ? "还没有登录任何平台" : "已登录 \(signedCount) 个平台")
-                         : "内核未内置，平台账号不可用")
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("修改昵称")
+                }
+                if !store.signature.isEmpty {
+                    Text(store.signature)
                         .dsFont(13, relativeTo: .footnote)
                         .foregroundStyle(STVTheme.secondary)
-                    Text("本机账号 · 头像与昵称只存在这台设备")
-                        .dsFont(11, relativeTo: .caption2)
-                        .foregroundStyle(STVTheme.tertiary)
+                        .lineLimit(2)
                 }
-                Spacer(minLength: 0)
+                Text("本机账号 · 头像与昵称只存在这台设备")
+                    .dsFont(11, relativeTo: .caption2)
+                    .foregroundStyle(STVTheme.tertiary)
             }
-
-            platformRow
+            Spacer(minLength: 0)
         }
         .padding(14)
         .dsCard(24)
-        .task { await refreshAuth() }
+        .padding(.horizontal, 16)
         .onChange(of: picker) { item in
             guard let item else { return }
             Task {
@@ -106,10 +127,6 @@ struct ProfileAccountSection: View {
                     }
                 }
             }
-        }
-        .sheet(item: $loginPlatform) { platform in
-            CoreLoginSheet(platform: platform)
-                .onDisappear { Task { await refreshAuth() } }
         }
         .alert("修改昵称", isPresented: $editingName) {
             TextField("昵称", text: $draftName)
@@ -143,7 +160,7 @@ struct ProfileAccountSection: View {
                 .overlay(Circle().stroke(STVTheme.cardBorder, lineWidth: 0.8))
 
                 Image(systemName: "camera.fill")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.stv(10, weight: .semibold))
                     .foregroundStyle(STVTheme.onAccent)
                     .frame(width: 22, height: 22)
                     .background(STVTheme.accent, in: Circle())
@@ -160,51 +177,188 @@ struct ProfileAccountSection: View {
             Button("从相册选择") { picker = nil }
         }
     }
+}
 
-    // MARK: Platforms
+/// 「我的」页的平台账号卡：位置在「片源插件账号」上方。
+/// 副标题那行就是个性签名（没写签名时显示「已登录 x/8 个平台 · 已使用 x 天」）。
+struct PlatformAccountsCard: View {
+    @ObservedObject private var store = LocalProfileStore.shared
+    @StateObject private var status = DiscoverStatusStore()
+    @State private var signed: [String: Bool] = [:]
+    @State private var loginPlatform: DiscoverPlatform?
+    @State private var showManage = false
+    @State private var draftSignature = ""
+    @State private var toast: String?
 
-    private var platformRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(DiscoverPlatform.all) { platform in
-                    let state = status.state(platform.mode)
-                    let isSigned = signed[platform.mode] ?? false
-                    Button {
-                        guard platform.supportsCookieLogin, !isSigned else { return }
-                        DS.tick()
-                        loginPlatform = platform
-                    } label: {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(isSigned ? STVTheme.ok : STVTheme.tertiary.opacity(0.5))
-                                .frame(width: 6, height: 6)
-                            Text(platform.name)
-                                .dsFont(12.5, .medium, relativeTo: .caption)
-                                .foregroundStyle(STVTheme.text)
-                            if !isSigned && platform.supportsCookieLogin {
-                                Text("登录")
-                                    .dsFont(11, .semibold, relativeTo: .caption2)
-                                    .foregroundStyle(platform.tint)
-                            } else if state == .notLinked {
-                                Text("未内置")
-                                    .dsFont(11, relativeTo: .caption2)
-                                    .foregroundStyle(STVTheme.tertiary)
-                            } else if !platform.supportsCookieLogin {
-                                Text("免登录")
-                                    .dsFont(11, relativeTo: .caption2)
-                                    .foregroundStyle(STVTheme.tertiary)
+    private var total: Int { DiscoverPlatform.all.count }
+    private var signedCount: Int { signed.values.filter { $0 }.count }
+
+    private var subtitle: String {
+        if !store.signature.isEmpty { return store.signature }
+        guard MyDouyinCoreBuiltin.isLinked else { return "内核未内置，平台账号暂不可用" }
+        return "已登录 \(signedCount)/\(total) 个平台"
+    }
+
+    var body: some View {
+        Button {
+            DS.tick()
+            draftSignature = store.signature
+            showManage = true
+        } label: {
+            HStack(spacing: 12) {
+                IconWell(systemName: "person.2.badge.key", size: 46)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("平台账号")
+                        .dsFont(16, .semibold, relativeTo: .headline)
+                        .foregroundStyle(STVTheme.text)
+                    Text(subtitle)
+                        .dsFont(12, relativeTo: .caption)
+                        .foregroundStyle(STVTheme.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Text("已使用 \(store.daysUsed) 天")
+                    .dsFont(11, relativeTo: .caption2)
+                    .foregroundStyle(STVTheme.tertiary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.stv(13, weight: .semibold))
+                    .foregroundStyle(STVTheme.tertiary)
+            }
+            .padding(14)
+            .dsCard(20)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .task { await refreshAuth() }
+        .sheet(isPresented: $showManage) { manageSheet }
+        .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
+        .accessibilityIdentifier("profile.platformAccounts")
+    }
+
+    // MARK: Sheet
+
+    private var manageSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    signatureEditor
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("平台登录")
+                                .dsFont(13, .semibold, relativeTo: .footnote)
+                                .foregroundStyle(STVTheme.secondary)
+                            Spacer()
+                            Text("已登录 \(signedCount)/\(total)")
+                                .dsFont(12, relativeTo: .caption2)
+                                .foregroundStyle(STVTheme.tertiary)
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+                            ForEach(DiscoverPlatform.all) { platform in
+                                platformTile(platform)
                             }
                         }
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(STVTheme.glass, in: Capsule())
-                        .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.6))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("profile.account.\(platform.id)")
+                    Text("头像、昵称与签名只存在这台设备；各平台登录态由内核保存在本机，不经过任何服务端。")
+                        .dsFont(11, relativeTo: .caption2)
+                        .foregroundStyle(STVTheme.tertiary)
                 }
+                .padding(16)
+            }
+            .background(STVTheme.bg.ignoresSafeArea())
+            .navigationTitle("平台账号")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showManage = false } }
+            }
+            .sheet(item: $loginPlatform) { platform in
+                CoreLoginSheet(platform: platform)
+                    .onDisappear { Task { await refreshAuth() } }
             }
         }
+    }
+
+    private var signatureEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("个性签名")
+                .dsFont(13, .semibold, relativeTo: .footnote)
+                .foregroundStyle(STVTheme.secondary)
+            HStack(spacing: 10) {
+                TextField("写点什么，显示在平台账号卡片上", text: $draftSignature)
+                    .dsFont(14, relativeTo: .subheadline)
+                    .submitLabel(.done)
+                    .onSubmit(saveSignature)
+                    .onChange(of: draftSignature) { value in
+                        if value.count > 40 { draftSignature = String(value.prefix(40)) }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(STVTheme.glassBorder, lineWidth: 0.7))
+                Button(action: saveSignature) {
+                    Text("保存")
+                        .dsFont(14, .semibold, relativeTo: .subheadline)
+                        .foregroundStyle(STVTheme.onAccent)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .background(STVTheme.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            if !store.signature.isEmpty {
+                Button {
+                    store.setSignature("")
+                    draftSignature = ""
+                    DS.tick()
+                    toast = "已清除签名"
+                } label: {
+                    Text("清除签名")
+                        .dsFont(12, relativeTo: .caption)
+                        .foregroundStyle(STVTheme.accentWarm)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func platformTile(_ platform: DiscoverPlatform) -> some View {
+        let isSigned = signed[platform.mode] ?? false
+        let linked = status.state(platform.mode) != .notLinked
+        return Button {
+            guard platform.supportsCookieLogin, !isSigned else { return }
+            DS.tick()
+            loginPlatform = platform
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(isSigned ? STVTheme.ok : platform.tint.opacity(0.85))
+                        .frame(width: 8, height: 8)
+                    Text(platform.name)
+                        .dsFont(14, .medium, relativeTo: .subheadline)
+                        .foregroundStyle(STVTheme.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                Text(isSigned ? "已登录" : (platform.supportsCookieLogin ? (linked ? "点此登录" : "未内置") : "免登录"))
+                    .dsFont(11, relativeTo: .caption2)
+                    .foregroundStyle(isSigned ? STVTheme.ok : STVTheme.tertiary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(STVTheme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(STVTheme.glassBorder, lineWidth: 0.7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("profile.platform.\(platform.id)")
+    }
+
+    private func saveSignature() {
+        store.setSignature(draftSignature)
+        draftSignature = store.signature
+        DS.tick()
+        toast = store.signature.isEmpty ? "已清除签名" : "签名已保存"
     }
 
     @MainActor
