@@ -359,183 +359,21 @@ private struct ProfileLibrary: View {
     }
 }
 
+/// 「我的」里只留一个入口：外观类设置（主题 / 深浅 / 强调色 / 背景 / 字体 / 字号 / 字重 / 文字颜色）
+/// 全部收进 `AppearanceView`，这一块不再内联任何控件。
 private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
-    @ObservedObject private var fonts = AppFontStore.shared
-    @State private var showBackground = false
-    @State private var showFonts = false
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var accent = AppAccentStore.shared
+    @ObservedObject private var text = AppTextStore.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("外观与主题")
-                .dsFont(13, .semibold, relativeTo: .footnote)
-                .foregroundStyle(STVTheme.secondary)
-                .padding(.horizontal, 20)
-
-            VStack(spacing: 12) {
-                HStack(spacing: 10) {
-                    ForEach(AppVisualTheme.allCases) { option in
-                        themeTile(option)
-                    }
-                }
-
-                SegmentedTabs(
-                    items: AppAppearanceMode.allCases,
-                    selection: $theme.appearance,
-                    label: \.title,
-                    idPrefix: "profile.appearance"
-                )
-            }
-            .padding(14)
-            .dsCard(20)
-            .padding(.horizontal, 16)
-
-            // 与默认设置组（Telegram 频道 / 漫画 / 音乐与音源 / 下载管理）同一个容器和行样式。
-            DSSection {
-                DSRow("自定义字体", icon: "textformat",
-                      value: fonts.selectedID ?? "系统字体", chevron: true,
-                      action: {
-                    DS.tick()
-                    showFonts = true
-                })
-                .accessibilityIdentifier("profile.fonts")
-                .sheet(isPresented: $showFonts) {
-                    NavigationStack {
-                        ScrollView { AppFontSettingsView() }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("自定义字体")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showFonts = false } }
-                            }
-                    }
-                    .presentationDetents([.medium, .large])
-                }
-
-                DSRow("自定义背景", icon: "photo.on.rectangle.angled",
-                      value: AppBackgroundStore.shared.enabled ? "已开启" : "未开启", chevron: true,
-                      action: {
-                    DS.tick()
-                    showBackground = true
-                })
-                .accessibilityIdentifier("profile.background")
-                .sheet(isPresented: $showBackground) {
-                    NavigationStack {
-                        ScrollView { AppBackgroundSettingsView().padding(16) }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("自定义背景")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showBackground = false } }
-                            }
-                    }
-                    .presentationDetents([.medium, .large])
-                }
-
-            }
+        DSSection(separatorInset: 58) {
+            DSLinkRow("外观与主题",
+                      route: Route.appearance,
+                      icon: "circle.lefthalf.filled",
+                      value: "\(theme.visualTheme.title) · \(accent.title) · \(text.scaleTitle)")
+                .accessibilityIdentifier("profile.appearance")
         }
-    }
-
-    private func themeTile(_ option: AppVisualTheme) -> some View {
-        let on = theme.visualTheme == option
-        let isGlass = option == .liquidGlass
-        let previewAccent: Color = STVTheme.accent
-        let previewBg: Color = scheme == .dark
-            ? Color(red: 0.08, green: 0.08, blue: 0.095)
-            : Color(red: 0.965, green: 0.955, blue: 0.925)
-
-        return Button {
-            guard !on else { return }
-            DS.tick()
-            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
-                theme.visualTheme = option
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(previewBg)
-                        .frame(height: 52)
-                        .overlay(alignment: .topTrailing) {
-                            Circle()
-                                .fill(previewAccent.opacity(isGlass ? 0.30 : 0.20))
-                                .frame(width: 34, height: 34)
-                                .blur(radius: 8)
-                                .offset(x: 6, y: -6)
-                        }
-                        .overlay {
-                            if isGlass {
-                                HStack(spacing: 6) {
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: scheme == .dark
-                                                    ? [Color.white.opacity(0.24), Color.white.opacity(0.08)]
-                                                    : [Color.white.opacity(0.88), Color.white.opacity(0.45)],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                        .overlay(Capsule().strokeBorder(Color.white.opacity(scheme == .dark ? 0.36 : 0.80), lineWidth: 0.9))
-                                        .frame(width: 44, height: 18)
-                                    YMDoodleSparkle()
-                                        .fill(previewAccent)
-                                        .frame(width: 14, height: 14)
-                                }
-                                .padding(.horizontal, 10)
-                            } else {
-                                HStack(spacing: 6) {
-                                    Capsule()
-                                        .fill(scheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.92))
-                                        .overlay(
-                                            Capsule().strokeBorder(
-                                                scheme == .dark ? Color.white.opacity(0.28) : Color.black.opacity(0.20),
-                                                style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 3])
-                                            )
-                                        )
-                                        .frame(width: 44, height: 18)
-                                    YMDoodleSparkle()
-                                        .fill(previewAccent)
-                                        .frame(width: 14, height: 14)
-                                }
-                                .padding(.horizontal, 10)
-                            }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                }
-
-                HStack(spacing: 4) {
-                    Text(option.title)
-                        .font(.stv(14, weight: .bold))
-                        .foregroundStyle(on ? STVTheme.accent : STVTheme.text)
-                    Spacer(minLength: 0)
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .font(.stv(15, weight: .semibold))
-                        .foregroundStyle(on ? STVTheme.accent : STVTheme.tertiary)
-                }
-
-                Text(option.subtitle)
-                    .font(.stv(11))
-                    .foregroundStyle(STVTheme.secondary)
-                    .lineLimit(1)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(on ? STVTheme.accentSoft : STVTheme.glass)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(on ? STVTheme.accentLine : STVTheme.hairline, lineWidth: on ? 1.4 : 0.8)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        }
-        .buttonStyle(PressScale(scale: 0.97))
-        .accessibilityIdentifier("profile.theme.\(option.rawValue)")
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

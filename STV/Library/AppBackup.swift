@@ -270,6 +270,16 @@ enum AppBackup {
             var musicFreePlugins: [MusicFreePluginItem]? = nil
             var musicFreeSubscriptions: [MusicFreeSubItem]? = nil
         }
+        /// 外观与文字：主题、深浅、强调色、字号倍率、字重、文字颜色、字体预设。
+        struct AppearanceData: Codable {
+            var visualTheme: String? = nil
+            var appearance: String? = nil
+            var accent: String? = nil
+            var fontScale: Double? = nil
+            var fontWeight: Int? = nil
+            var textTint: String? = nil
+            var fontPreset: String? = nil
+        }
         struct ContentFilterData: Codable {
             var cjk: [String]
             var latin: [String]
@@ -299,6 +309,7 @@ enum AppBackup {
         var music: MusicData? = nil
         var hongguoAccount: HongguoWebAccount.PortableAuth? = nil
         var contentFilter: ContentFilterData? = nil
+        var appearanceTheme: AppearanceData? = nil
         var pluginAccounts: [String: PluginAccountItem]? = nil
         var homePrefs: HomePrefs? = nil
         var adultUnlocked: Bool? = nil
@@ -1200,6 +1211,17 @@ enum AppBackup {
             ? PortableData.ContentFilterData(cjk: cf.cjk, latin: cf.latin, nonConsent: cf.nonConsent, updatedAtMs: cf.updatedAtMs)
             : nil
 
+        // 外观与文字
+        let appearanceTheme = PortableData.AppearanceData(
+            visualTheme: AppThemeStore.shared.visualTheme.rawValue,
+            appearance: AppThemeStore.shared.appearance.rawValue,
+            accent: AppAccentStore.shared.selectedID,
+            fontScale: Double(AppTextStore.shared.scaleValue),
+            fontWeight: AppTextStore.shared.weight.rawValue,
+            textTint: AppTextStore.shared.tintID,
+            fontPreset: AppTextStore.shared.selectedPresetID
+        )
+
         // Generic plugin login account profiles
         let rawAcct = PluginAccountManager.shared.profiles
         let acctMap: [String: PortableData.PluginAccountItem]? = rawAcct.isEmpty ? nil : Dictionary(uniqueKeysWithValues: rawAcct.map { k, v in
@@ -1691,6 +1713,20 @@ enum AppBackup {
                 }
             }
             writeJSONDefaultIfChanged(merged, current: curMap, key: "stv.plugin.account.profiles", into: d)
+        }
+
+        // 12.9 外观与文字
+        if let ap = portable.appearanceTheme {
+            if let v = ap.visualTheme { writeFoundationDefaultIfChanged(v, current: d.string(forKey: AppThemeStore.visualKey) ?? "", key: AppThemeStore.visualKey, into: d) }
+            if let a = ap.appearance { writeFoundationDefaultIfChanged(a, current: d.string(forKey: AppThemeStore.appearanceKey) ?? "", key: AppThemeStore.appearanceKey, into: d) }
+            if let ac = ap.accent { writeFoundationDefaultIfChanged(ac, current: d.string(forKey: AppAccentStore.selectedKey) ?? "", key: AppAccentStore.selectedKey, into: d) }
+            if let fs = ap.fontScale, d.object(forKey: AppTextStore.scaleKey) as? Double != fs { d.set(fs, forKey: AppTextStore.scaleKey) }
+            if let fw = ap.fontWeight, d.object(forKey: AppTextStore.weightKey) as? Int != fw { d.set(fw, forKey: AppTextStore.weightKey) }
+            if let tt = ap.textTint { writeFoundationDefaultIfChanged(tt, current: d.string(forKey: AppTextStore.tintKey) ?? "", key: AppTextStore.tintKey, into: d) }
+            if let fp = ap.fontPreset { writeFoundationDefaultIfChanged(fp, current: d.string(forKey: AppTextStore.presetKey) ?? "", key: AppTextStore.presetKey, into: d) }
+            AppThemeStore.shared.reloadFromDefaults()
+            AppAccentStore.shared.reloadFromDefaults()
+            AppTextStore.shared.reloadFromDefaults()
         }
 
         // 13. Home layout & feature tab preferences

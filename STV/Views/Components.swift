@@ -120,7 +120,7 @@ struct NumberedPosterCell: View {
                                 .padding(.horizontal, 6).padding(.vertical, 4)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .zoomSource(series.id, ns)
                 Text(series.title).font(.stv(15, weight: .medium)).foregroundStyle(STVTheme.text).lineLimit(series.isLandscapeCover ? 2 : 1)
                     .multilineTextAlignment(.leading)

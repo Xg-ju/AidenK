@@ -111,6 +111,7 @@ enum Route: Hashable {
     case plugins
     case contentFilter
     case webdav
+    case appearance
 }
 
 struct ZoomNamespaceKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
@@ -186,6 +187,7 @@ extension View {
                 case .plugins: PluginsView()
                 case .contentFilter: ContentFilterSettingsView()
                 case .webdav: WebDAVSyncView()
+                case .appearance: AppearanceView()
                 }
             }
             .toolbar(.hidden, for: .tabBar)

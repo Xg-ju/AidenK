@@ -127,23 +127,46 @@ enum STVTheme {
     }
     static let surface = adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
     static let elevated = adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
-    static let text = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
-    static let secondary = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
-    static let accent = adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
-    static let accentWarm = adaptive(light: (0.835, 0.522, 0.078), dark: (0.949, 0.710, 0.361))
+    static var text: Color {
+        if let custom = AppTextStore.tinted(1) { return custom }
+        return adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
+    }
+    static var secondary: Color {
+        if let custom = AppTextStore.tinted(0.74) { return custom }
+        return adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
+    }
+    /// 强调色：外观与主题里选了预设就用它，否则用主题自带（橄榄 / 青柠）。
+    static var accent: Color {
+        if let pair = AppAccentStore.activePair {
+            return Color(UIColor { $0.userInterfaceStyle == .dark ? pair.dark : pair.light })
+        }
+        return adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
+    }
+    static var accentWarm = adaptive(light: (0.835, 0.522, 0.078), dark: (0.949, 0.710, 0.361))
 
     // MARK: Unified editorial tokens (shared with Yimeng Music palette — crisp obsidian/cream + acid lime/olive)
     /// Third-level text: dimension labels, hints, timestamps.
-    static let tertiary = rgba(light: (100, 102, 110, 0.68), dark: (154, 156, 166, 0.64))
+    static var tertiary: Color {
+        if let custom = AppTextStore.tinted(0.58) { return custom }
+        return rgba(light: (100, 102, 110, 0.68), dark: (154, 156, 166, 0.64))
+    }
     /// Unselected control ground (chips, segmented track, round buttons).
     static let glass = rgba(light: (20, 20, 22, 0.055), dark: (255, 255, 255, 0.07))
     static let glassBorder = rgba(light: (20, 20, 22, 0.11), dark: (255, 255, 255, 0.13))
     /// 1 px separators between rows / around the segmented track.
     static let hairline = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.10))
-    static let accentSoft = rgba(light: (79, 107, 0, 0.11), dark: (200, 245, 66, 0.15))
-    static let accentLine = rgba(light: (79, 107, 0, 0.36), dark: (200, 245, 66, 0.44))
+    static var accentSoft: Color { accent.opacity(0.14) }
+    static var accentLine: Color { accent.opacity(0.42) }
     /// Text / icon on a solid accent fill.
-    static let onAccent = rgba(light: (255, 255, 255, 1), dark: (10, 10, 12, 1))
+    static var onAccent: Color {
+        if let pair = AppAccentStore.activePair {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            pair.dark.getRed(&r, green: &g, blue: &b, alpha: &a)
+            let luma = 0.299 * r + 0.587 * g + 0.114 * b
+            return luma > 0.62 ? Color.black : Color.white
+        }
+        return rgba(light: (255, 255, 255, 1), dark: (10, 10, 12, 1))
+    }
     static let warmSoft = rgba(light: (213, 133, 20, 0.12), dark: (242, 181, 92, 0.15))
     static let ok = rgba(light: (30, 158, 87, 1), dark: (95, 208, 138, 1))
     static let okSoft = rgba(light: (30, 158, 87, 0.12), dark: (95, 208, 138, 0.14))

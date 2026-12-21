@@ -100,6 +100,7 @@ final class AppFontStore: ObservableObject {
             Self.activeFamily = nil
         }
         UserDefaults.standard.set(selectedID as Any, forKey: Self.selectedKey)
+        AppTextStore.shared.syncImportedFamily(selectedID)
     }
 
     func remove(_ family: Family) {
@@ -140,10 +141,13 @@ extension Font {
     /// 全局字体入口：设了自定义字体就用它，否则回落系统字体。
     /// `design` 不是 `.default`（等宽代码块）时保持系统字体，避免等宽排版被打乱。
     static func stv(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
-        if design == .default, let family = AppFontStore.activeFamily {
-            return .custom(family, size: size).weight(weight)
+        // 字号倍率 + 字重档位对所有文字生效；等宽排版（design != .default）只吃这两项，不换自定义字体。
+        let scaled = AppTextStore.scaled(size)
+        let adjusted = AppTextStore.adjusted(weight)
+        if design == .default, let family = AppTextStore.familyName {
+            return .custom(family, size: scaled).weight(adjusted)
         }
-        return .system(size: size, weight: weight, design: design)
+        return .system(size: scaled, weight: adjusted, design: design)
     }
 }
 
