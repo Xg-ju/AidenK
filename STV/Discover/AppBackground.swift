@@ -57,14 +57,14 @@ final class AppBackgroundStore: ObservableObject {
             }
         }
         enabled = true
-        Self.refreshActive()
+        refreshActive()
     }
 
     func removeImage() {
         image = nil
         if let url = Self.fileURL { try? FileManager.default.removeItem(at: url) }
         enabled = false
-        Self.refreshActive()
+        refreshActive()
     }
 
     private func refreshActive() {
