@@ -404,7 +404,7 @@ struct CoreChapterReaderView: View {
     /// 内核返回的章节图片可能是 `/api/v1/image?…` 这样的相对路径，拼上本地内核地址。
     private func absolute(_ url: String) -> String {
         if url.hasPrefix("http") || url.hasPrefix("//") { return CoreModeProvider.coverURL(url) ?? url }
-        let base = MyDouyinCoreRuntime.shared.cachedApiBaseURL
+        let base = MyDouyinCoreRuntime.cachedApiBaseURL
         return base.isEmpty ? url : base + url
     }
 }
