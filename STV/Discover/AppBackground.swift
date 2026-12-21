@@ -14,7 +14,8 @@ final class AppBackgroundStore: ObservableObject {
     static let blurKey = "stv.bg.blur"
     static let dimKey = "stv.bg.dim"
 
-    @Published private(set) var image: UIImage?
+    @Published private(set) var lightImage: UIImage?
+    @Published private(set) var darkImage: UIImage?
     @Published var enabled: Bool {
         didSet {
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
@@ -29,9 +30,17 @@ final class AppBackgroundStore: ObservableObject {
         didSet { UserDefaults.standard.set(dim, forKey: Self.dimKey) }
     }
 
-    private static var fileURL: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("STVBackground.jpg")
+    private static var dirURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    }
+
+    private static func fileURL(_ scheme: ColorScheme) -> URL? {
+        dirURL?.appendingPathComponent(scheme == .dark ? "STVBackgroundDark.jpg" : "STVBackgroundLight.jpg")
+    }
+
+    /// 浅色/深色没分别设置时，另一模式的图兜底，避免出现「开了背景却空白」。
+    func resolvedImage(for scheme: ColorScheme) -> UIImage? {
+        scheme == .dark ? (darkImage ?? lightImage) : (lightImage ?? darkImage)
     }
 
     private init() {
@@ -41,35 +50,54 @@ final class AppBackgroundStore: ObservableObject {
         blur = min(max(savedBlur, 0), 30)
         let savedDim = d.object(forKey: Self.dimKey) as? Double ?? 0.18
         dim = min(max(savedDim, 0), 0.8)
-        if let url = Self.fileURL, let data = try? Data(contentsOf: url) {
-            image = UIImage(data: data)
+        for scheme in [ColorScheme.light, .dark] {
+            guard let url = Self.fileURL(scheme), let data = try? Data(contentsOf: url) else { continue }
+            let img = UIImage(data: data)
+            if scheme == .dark { darkImage = img } else { lightImage = img }
         }
         refreshActive()
     }
 
-    var hasImage: Bool { image != nil }
+    var hasImage: Bool { lightImage != nil || darkImage != nil }
 
-    func setImage(_ image: UIImage) {
-        self.image = image
-        if let url = Self.fileURL {
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let data = image.jpegData(compressionQuality: 0.92) {
-                try? data.write(to: url, options: .atomic)
-            }
+    /// 给某个颜色模式设置背景图；`shared` 为真时两个模式共用同一张。
+    func setImage(_ image: UIImage, scheme: ColorScheme, shared: Bool = false) {
+        write(image, to: .light)
+        write(image, to: .dark)
+        if shared {
+            lightImage = image
+            darkImage = image
+        } else if scheme == .dark {
+            darkImage = image
+        } else {
+            lightImage = image
         }
         enabled = true
         refreshActive()
     }
 
-    func removeImage() {
-        image = nil
-        if let url = Self.fileURL { try? FileManager.default.removeItem(at: url) }
-        enabled = false
+    private func write(_ image: UIImage, to scheme: ColorScheme) {
+        guard let url = Self.fileURL(scheme) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = image.jpegData(compressionQuality: 0.9) { try? data.write(to: url, options: .atomic) }
+    }
+
+    func removeImage(scheme: ColorScheme? = nil) {
+        if let scheme {
+            if let url = Self.fileURL(scheme) { try? FileManager.default.removeItem(at: url) }
+            if scheme == .dark { darkImage = nil } else { lightImage = nil }
+        } else {
+            lightImage = nil
+            darkImage = nil
+            if let l = Self.fileURL(.light) { try? FileManager.default.removeItem(at: l) }
+            if let dk = Self.fileURL(.dark) { try? FileManager.default.removeItem(at: dk) }
+        }
+        if !hasImage { enabled = false }
         refreshActive()
     }
 
     private func refreshActive() {
-        Self.isActive = enabled && image != nil
+        Self.isActive = enabled && hasImage
     }
 }
 
@@ -86,7 +114,7 @@ struct AppBackgroundLayer: View {
 
     var body: some View {
         GeometryReader { geo in
-            if store.enabled, let image = store.image {
+            if store.enabled, let image = store.resolvedImage(for: scheme) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -106,12 +134,31 @@ struct AppBackgroundLayer: View {
 /// 设置 - 外观与背景 里的「自定义背景」面板。
 struct AppBackgroundSettingsView: View {
     @ObservedObject private var store = AppBackgroundStore.shared
+    @Environment(\.colorScheme) private var scheme
     @State private var pickerItem: PhotosPickerItem?
     @State private var busy = false
+    @State private var editDark = false
+    @State private var sharedImage = false
+
+    private var editScheme: ColorScheme { editDark ? .dark : .light }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             preview
+
+            Picker("要设置哪一套", selection: $editDark) {
+                Text("浅色背景").tag(false)
+                Text("深色背景").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .tint(STVTheme.accent)
+
+            Toggle(isOn: $sharedImage) {
+                Text("浅色/深色共用一张图")
+                    .font(.stv(14, weight: .medium))
+                    .foregroundStyle(STVTheme.text)
+            }
+            .tint(STVTheme.accent)
 
             Toggle(isOn: $store.enabled) {
                 Text("启用自定义背景")
@@ -122,7 +169,7 @@ struct AppBackgroundSettingsView: View {
             .disabled(!store.hasImage)
 
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
-                Label(store.hasImage ? "更换图片" : "从相册选择图片", systemImage: "photo.on.rectangle.angled")
+                Label(store.resolvedImage(for: editScheme) == nil ? "为\(editDark ? "深色" : "浅色")选一张图" : "更换\(editDark ? "深色" : "浅色")背景图", systemImage: "photo.on.rectangle.angled")
                     .font(.stv(15, weight: .medium))
                     .foregroundStyle(STVTheme.onAccent)
                     .frame(maxWidth: .infinity)
@@ -135,11 +182,11 @@ struct AppBackgroundSettingsView: View {
             slider("模糊", value: $store.blur, range: 0...30)
             slider("压暗", value: $store.dim, range: 0...0.8)
 
-            if store.hasImage {
+            if store.resolvedImage(for: editScheme) != nil {
                 Button(role: .destructive) {
-                    store.removeImage()
+                    store.removeImage(scheme: editScheme)
                 } label: {
-                    Text("移除背景图")
+                    Text("移除\(editDark ? "深色" : "浅色")背景图")
                         .font(.stv(15, weight: .medium))
                         .foregroundStyle(STVTheme.accentWarm)
                         .frame(maxWidth: .infinity)
@@ -159,7 +206,9 @@ struct AppBackgroundSettingsView: View {
                 let data = try? await item.loadTransferable(type: Data.self)
                 let image = data.flatMap { UIImage(data: $0) }
                 await MainActor.run {
-                    if let image { store.setImage(image) }
+                    if let image {
+                        store.setImage(image, scheme: editScheme, shared: sharedImage)
+                    }
                     busy = false
                     pickerItem = nil
                 }
@@ -171,7 +220,7 @@ struct AppBackgroundSettingsView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(STVTheme.surface)
-            if let image = store.image, store.enabled {
+            if let image = store.resolvedImage(for: scheme), store.enabled {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

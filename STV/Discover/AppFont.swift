@@ -151,6 +151,17 @@ extension Font {
 struct AppFontSettingsView: View {
     @ObservedObject private var store = AppFontStore.shared
     @State private var message: String?
+    @State private var showImporter = false
+
+    /// ttf/otf/ttc/.font 都放行，避免文件置灰。
+    private var importTypes: [UTType] {
+        var types: [UTType] = []
+        for ext in ["ttf", "otf", "ttc", "font"] {
+            if let t = UTType(filenameExtension: ext) { types.append(t) }
+        }
+        types.append(.data)
+        return types
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -165,7 +176,8 @@ struct AppFontSettingsView: View {
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
 
             Button {
-                Task { await pickFile() }
+                DS.tick()
+                showImporter = true
             } label: {
                 HStack(spacing: 8) {
                     if store.isImporting {
@@ -195,6 +207,21 @@ struct AppFontSettingsView: View {
             }
         }
         .padding(16)
+        .fileImporter(isPresented: $showImporter,
+                      allowedContentTypes: importTypes,
+                      allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                if let family = store.importFont(from: url) {
+                    message = "已导入并应用 \(family.title)"
+                } else {
+                    message = store.lastError ?? "字体导入失败"
+                }
+            case .failure(let error):
+                message = "打开文件失败：\(error.localizedDescription)"
+            }
+        }
         .dsToast($message, icon: "checkmark.circle.fill", bottom: 12)
     }
 

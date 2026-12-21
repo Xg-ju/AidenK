@@ -88,7 +88,8 @@ struct RootTabView: View {
         showMusic: Bool,
         showNovel: Bool = true,
         order: [String],
-        labels: [String: String]
+        labels: [String: String],
+        hidden: [String] = []
     ) -> [TabItem] {
         let catalog: [String: (id: Int, title: String, symbol: String, glyph: YMTabGlyph?)] = [
             "home": (0, "首页", "house.fill", .home),
@@ -98,7 +99,7 @@ struct RootTabView: View {
             "novel": (novelTabId, "小说", "book.closed.fill", nil),
             "profile": (profileTabId, "我的", "person.crop.circle.fill", .profile),
         ]
-        let orderedKeys = SourceGate.orderedBottomTabKeys(showMusic: showMusic, showNovel: showNovel, savedOrder: order)
+        let orderedKeys = SourceGate.orderedBottomTabKeys(showMusic: showMusic, showNovel: showNovel, savedOrder: order, hidden: hidden)
         return orderedKeys.compactMap { key in
             guard let spec = catalog[key] else { return nil }
             let title = SourceGate.bottomTabDisplayTitle(for: key, defaultTitle: spec.title, labels: labels)
@@ -113,7 +114,8 @@ struct RootTabView: View {
             showMusic: showMusic,
             showNovel: showNovel,
             order: gate.bottomTabOrder,
-            labels: gate.bottomTabLabels
+            labels: gate.bottomTabLabels,
+            hidden: gate.bottomTabHidden
         )
     }
 
@@ -279,6 +281,12 @@ struct RootTabView: View {
                     }
                     .compatOnChange(of: gate.showNovelTab) { on in
                         if !on && tab == Self.novelTabId { tab = 0 }
+                    }
+                    .compatOnChange(of: gate.bottomTabHidden) { _ in
+                        // 关掉当前项（或被隐藏）就跳到第一个可见项，避免停在空页。
+                        if !navItems.contains(where: { $0.id == tab }) {
+                            tab = navItems.first?.id ?? 0
+                        }
                     }
                     .compatOnChange(of: colorScheme) { _ in
                         StatusBarGate.shared.refreshAppearance()

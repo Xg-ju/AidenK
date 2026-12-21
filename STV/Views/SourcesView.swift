@@ -337,10 +337,15 @@ struct SourcesView: View {
 
         private var hasCustomState: Bool {
             !gate.bottomTabOrder.isEmpty || !gate.bottomTabLabels.isEmpty
+                || !gate.bottomTabHidden.isEmpty || !gate.showMusicTab || !gate.showNovelTab
         }
 
         private func reloadItems() {
-            items = RootTabView.visibleItems(showMusic: gate.showMusicTab, showNovel: gate.showNovelTab)
+            // 列表始终展示六个主导航项（隐藏项也留在列表里，可重新打开）。
+            items = RootTabView.visibleItems(showMusic: true, showNovel: true,
+                                             order: gate.bottomTabOrder,
+                                             labels: gate.bottomTabLabels,
+                                             hidden: [])
         }
 
         var body: some View {
@@ -376,6 +381,19 @@ struct SourcesView: View {
                                     }
                                     .layoutPriority(1)
                                     Spacer(minLength: 4)
+                                    Toggle("", isOn: Binding(
+                                        get: { gate.isBottomTabVisible(item.key) },
+                                        set: { on in
+                                            DS.tick()
+                                            gate.setBottomTabVisible(on, for: item.key)
+                                        }
+                                    ))
+                                    .labelsHidden()
+                                    .tint(STVTheme.accentPrimary)
+                                    .disabled(item.key == "profile")
+                                    .accessibilityLabel("在主导航显示 \(item.title)")
+                                    .accessibilityIdentifier("sources.bottomTab.visible.\(item.key)")
+
                                     Button {
                                         DS.tick()
                                         labelDraft = gate.bottomTabLabels[item.key] ?? ""
@@ -416,6 +434,7 @@ struct SourcesView: View {
                                 .overlay(alignment: .bottom) {
                                     if !isDragging && idx < items.count - 1 { Hairline().padding(.leading, 44) }
                                 }
+                                .opacity(gate.isBottomTabVisible(item.key) ? 1 : 0.5)
                                 .shadow(color: isDragging ? Color.black.opacity(0.24) : .clear, radius: 10, y: 4)
                                 .scaleEffect(isDragging ? 1.02 : 1.0)
                                 .offset(y: isDragging ? dragOffsetY : 0)
@@ -442,7 +461,7 @@ struct SourcesView: View {
                             .accessibilityIdentifier("sources.bottomTab.reset")
                         }
 
-                        Text("建议使用 2–4 个字的短名称（最多 \(SourceGate.bottomTabLabelMaxLength) 字），留空即可恢复默认。排序与自定义名称会自动随 WebDAV 同步到其他设备。")
+                        Text("建议使用 2–4 个字的短名称（最多 \(SourceGate.bottomTabLabelMaxLength) 字），留空恢复默认。「我的」始终保留；关闭当前项会自动跳到第一个可见项。排序、名称与显示开关会随 WebDAV 同步。")
                             .dsFont(12, relativeTo: .caption)
                             .foregroundStyle(STVTheme.tertiary)
                             .lineSpacing(3)
