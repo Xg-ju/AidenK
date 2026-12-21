@@ -8,6 +8,7 @@ struct PlatformDiscoverView: View {
     @StateObject private var search = PlatformSearchModel()
     @State private var current: String = DiscoverPlatform.all.first?.id ?? "douyin"
     @State private var showLogin = false
+    @State private var showPlatformPicker = false
     @State private var reloadToken = 0
     @Environment(\.layoutMetrics) private var layout
 
@@ -71,23 +72,12 @@ struct PlatformDiscoverView: View {
 
     /// 「切换平台」按钮：点开就是平台列表，选中即刻换成该平台的内容。
     /// 按钮上直接显示当前平台名，不用再猜现在在看哪个平台。
+    /// 「切换平台」按钮：点开是我们自己画的浮层列表（不用系统 Menu），
+    /// 这样列表里的名字也吃全局自定义字体。
     private var switcher: some View {
-        Menu {
-            ForEach(DiscoverPlatform.all) { item in
-                Button {
-                    guard item.id != current else { return }
-                    DS.tick()
-                    search.clear()
-                    current = item.id
-                    AchievementCenter.shared.notePlatform(item.id)
-                } label: {
-                    if item.id == current {
-                        Label(item.name, systemImage: "checkmark")
-                    } else {
-                        Label(item.name, systemImage: item.symbol)
-                    }
-                }
-            }
+        Button {
+            DS.tick()
+            showPlatformPicker = true
         } label: {
             HStack(spacing: 6) {
                 Text(platform.name)
@@ -95,7 +85,7 @@ struct PlatformDiscoverView: View {
                     .foregroundStyle(STVTheme.text)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.stv(11, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(STVTheme.tertiary)
             }
             .padding(.horizontal, 16)
@@ -107,6 +97,13 @@ struct PlatformDiscoverView: View {
         .buttonStyle(.plain)
         .fixedSize()
         .accessibilityIdentifier("discover.switchPlatform")
+        .sheet(isPresented: $showPlatformPicker) {
+            PlatformPickerSheet(current: current) { id in
+                search.clear()
+                current = id
+                AchievementCenter.shared.notePlatform(id)
+            }
+        }
     }
 
     /// 搜索框挪到切换按钮右侧：图标 + 当前平台内的搜索。
@@ -139,5 +136,68 @@ struct PlatformDiscoverView: View {
         .background(STVTheme.glass, in: Capsule())
         .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.7))
         .accessibilityIdentifier("discover.search")
+    }
+}
+
+
+/// 「切换平台」的自绘浮层：系统 `Menu` 的弹出层不跟自定义字体，这里换成自家列表。
+struct PlatformPickerSheet: View {
+    let current: String
+    var onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 6) {
+                    ForEach(DiscoverPlatform.all) { item in
+                        Button {
+                            DS.tick()
+                            onPick(item.id)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: item.symbol)
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(item.id == current ? STVTheme.accentOnPrimary : STVTheme.accent)
+                                    .frame(width: 34, height: 34)
+                                    .background(item.id == current ? STVTheme.accent.opacity(0.9) : STVTheme.accentSoft,
+                                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name)
+                                        .dsFont(15, .semibold, relativeTo: .subheadline)
+                                        .foregroundStyle(STVTheme.text)
+                                    if !item.detail.isEmpty {
+                                        Text(item.detail)
+                                            .dsFont(11, relativeTo: .caption)
+                                            .foregroundStyle(STVTheme.tertiary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                if item.id == current {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(STVTheme.accent)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(height: 58)
+                            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+            }
+            .background(STVTheme.bg.ignoresSafeArea())
+            .navigationTitle("切换平台")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

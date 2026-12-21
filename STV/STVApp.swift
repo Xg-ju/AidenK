@@ -50,6 +50,9 @@ struct STVApp: App {
                 }
                 .tint(STVTheme.accent)
                 .environment(\.appVisualTheme, theme.visualTheme)
+                // 全局默认字体：没有显式写 .font/.dsFont 的 Text、TextField、Label、
+                // Sheet/Menu/Popover 里的文字都从这里继承，避免「只有部分文字换字体」。
+                .environment(\.font, Font.stv(17))
                 .task {
                     await CFCookies.restoreFromWebKit()
                     try? await Task.sleep(nanoseconds: 1_500_000_000)

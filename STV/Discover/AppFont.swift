@@ -45,6 +45,7 @@ final class AppFontStore: ObservableObject {
             selectedID = nil
         }
         Self.activeFamily = selectedID
+        Self.applyUIKitAppearance()
     }
 
     var isEnabled: Bool { selectedID != nil }
@@ -100,6 +101,7 @@ final class AppFontStore: ObservableObject {
             Self.activeFamily = nil
         }
         UserDefaults.standard.set(selectedID as Any, forKey: Self.selectedKey)
+        Self.applyUIKitAppearance()
     }
 
     func remove(_ family: Family) {
@@ -138,12 +140,81 @@ final class AppFontStore: ObservableObject {
 
 extension Font {
     /// 全局字体入口：设了自定义字体就用它，否则回落系统字体。
+    /// 自定义字体走 `UIFontDescriptor` 选面，粗体/中黑/细体都能命中真正的字体文件，
+    /// 而不是把同一张 Regular 面拉大（那样粗体、斜体会失效）。
     /// `design` 不是 `.default`（等宽代码块）时保持系统字体，避免等宽排版被打乱。
     static func stv(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
         if design == .default, let family = AppFontStore.activeFamily {
-            return .custom(family, size: size).weight(weight)
+            return Font(AppFontStore.uiFont(family: family, size: size, weight: weight))
         }
         return .system(size: size, weight: weight, design: design)
+    }
+}
+
+extension AppFontStore {
+    /// 自定义字体的 `UIFont`：族名 + 字重 → 尽量选到同族的 Bold/Medium/Light 面。
+    static func uiFont(family: String, size: CGFloat, weight: Font.Weight) -> UIFont {
+        let system = UIFont.systemFont(ofSize: size, weight: uiWeight(weight))
+        guard !family.isEmpty else { return system }
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .family: family,
+            .traits: [UIFontDescriptor.TraitKey.weight: uiWeight(weight).rawValue]
+        ])
+        let font = UIFont(descriptor: descriptor, size: size)
+        // 族名没命中时 `UIFont` 会回落系统字体，这里显式确认一下（族名大小写可能不同）。
+        let got = (font.familyName ?? "").lowercased()
+        return got == family.lowercased() || got.hasPrefix(family.lowercased()) ? font : system
+    }
+
+    /// SwiftUI 的 `Font.Weight` → UIKit 字重。
+    private static func uiWeight(_ weight: Font.Weight) -> UIFont.Weight {
+        switch weight {
+        case .ultraLight: return .ultraLight
+        case .thin: return .thin
+        case .light: return .light
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        case .black: return .black
+        default: return .regular
+        }
+    }
+
+    /// 给 UIKit 控件（导航栏标题、返回按钮、分段控件、搜索栏占位）同步字体。
+    /// SwiftUI 的 `Text` 由 `Font.stv` 统一接管，这些是它管不到的 AppKit/UIKit 层。
+    static func applyUIKitAppearance() {
+        let family = activeFamily
+        let navFont = family.map { uiFont(family: $0, size: 17, weight: .semibold) } ?? .systemFont(ofSize: 17, weight: .semibold)
+        let largeFont = family.map { uiFont(family: $0, size: 34, weight: .bold) } ?? .systemFont(ofSize: 34, weight: .bold)
+        let smallFont = family.map { uiFont(family: $0, size: 13, weight: .medium) } ?? .systemFont(ofSize: 13, weight: .medium)
+
+        let appearances = [
+            UINavigationBar.appearance().standardAppearance,
+            UINavigationBar.appearance().compactAppearance,
+            UINavigationBar.appearance().scrollEdgeAppearance
+        ]
+        for appearance in appearances.compactMap({ $0 }) {
+            appearance.titleTextAttributes[.font] = navFont
+            appearance.largeTitleTextAttributes[.font] = largeFont
+            if #available(iOS 16.0, *) {
+                appearance.backButtonAppearance.normal.titleTextAttributes[.font] = navFont
+            }
+        }
+        // iOS 15 起 `scrollEdgeAppearance` 可能是 nil，补一个默认外观，别让大标题回落到系统字体。
+        if UINavigationBar.appearance().scrollEdgeAppearance == nil {
+            let fallback = UINavigationBarAppearance()
+            fallback.configureWithDefaultBackground()
+            fallback.titleTextAttributes[.font] = navFont
+            fallback.largeTitleTextAttributes[.font] = largeFont
+            UINavigationBar.appearance().scrollEdgeAppearance = fallback
+        }
+
+        UIBarButtonItem.appearance().setTitleTextAttributes([.font: navFont], for: .normal)
+        UIBarButtonItem.appearance().setTitleTextAttributes([.font: navFont], for: .highlighted)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: smallFont], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: smallFont], for: .selected)
     }
 }
 
