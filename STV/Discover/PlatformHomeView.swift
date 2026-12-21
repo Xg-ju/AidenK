@@ -166,7 +166,7 @@ struct PlatformHomeView: View {
         guard MyDouyinCoreBuiltin.isLinked,
               (try? await MyDouyinCoreRuntime.shared.info()) != nil,
               let state = try? await CoreModeClient.shared.authState(platform.mode),
-              let value = state?.signedIn else { return }
+              let value = state.signedIn else { return }
         signedIn = value
     }
 
