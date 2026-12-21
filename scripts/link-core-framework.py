@@ -19,6 +19,7 @@ ANCHOR = """      - package: MPVKit
         product: MPVKit
 """
 DEPENDENCY = """      - framework: Frameworks/MyDouyinCore.xcframework
+        embed: false
 """
 
 

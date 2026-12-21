@@ -1,0 +1,88 @@
+name: build core + IPA
+
+# 抖音 / 人人视频 走 MyDouyin 的 Go 内核：先在 macOS runner 上把
+# MyDouyinCore.xcframework 编出来，再链进 i短剧 打未签名 IPA 发 Release。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  core:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Checkout upstream core
+        uses: actions/checkout@v4
+        with:
+          repository: margbug01/MyDouyin
+          path: upstream
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: upstream/go.mod
+          cache-dependency-path: upstream/go.sum
+
+      - name: Build MyDouyinCore.xcframework (device slice)
+        run: |
+          cd upstream
+          chmod +x scripts/*.sh
+          ./scripts/build-ios-core.sh --slice device --out "$GITHUB_WORKSPACE/core-out"
+          du -sh "$GITHUB_WORKSPACE/core-out/MyDouyinCore.xcframework"
+
+      - name: Upload core
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyDouyinCore
+          path: core-out/MyDouyinCore.xcframework
+          retention-days: 3
+
+  ipa:
+    needs: core
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Verify SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Download core
+        uses: actions/download-artifact@v4
+        with:
+          name: MyDouyinCore
+          path: Frameworks
+
+      # upload/download-artifact 会把 xcframework 外层摊平，这里重建目录结构。
+      - name: Restore xcframework layout
+        run: |
+          cd Frameworks
+          if [ -f Info.plist ]; then
+            mkdir -p MyDouyinCore.xcframework.tmp
+            mv * MyDouyinCore.xcframework.tmp/ || true
+            mkdir -p MyDouyinCore.xcframework
+            mv MyDouyinCore.xcframework.tmp/* MyDouyinCore.xcframework/ 2>/dev/null || true
+            rmdir MyDouyinCore.xcframework.tmp 2>/dev/null || true
+          fi
+          ls -la
+          /usr/libexec/PlistBuddy -c 'Print AvailableLibraries' MyDouyinCore.xcframework/Info.plist
+
+      - name: Build unsigned IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-build-ipa.sh
