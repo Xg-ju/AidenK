@@ -50,12 +50,28 @@ final class AppBackgroundStore: ObservableObject {
         blur = min(max(savedBlur, 0), 30)
         let savedDim = d.object(forKey: Self.dimKey) as? Double ?? 0.18
         dim = min(max(savedDim, 0), 0.8)
+        migrateLegacyImageIfNeeded()
         for scheme in [ColorScheme.light, .dark] {
             guard let url = Self.fileURL(scheme), let data = try? Data(contentsOf: url) else { continue }
             let img = UIImage(data: data)
             if scheme == .dark { darkImage = img } else { lightImage = img }
         }
         refreshActive()
+    }
+
+    /// 旧版本只有一张 `STVBackground.jpg`；升级后浅/深两套都空时把它继承过来，
+    /// 否则用户会看到「开关还是开的，但背景没了」。
+    private func migrateLegacyImageIfNeeded() {
+        guard let dir = Self.dirURL else { return }
+        let legacy = dir.appendingPathComponent("STVBackground.jpg")
+        guard FileManager.default.fileExists(atPath: legacy.path) else { return }
+        let hasAny = [ColorScheme.light, .dark].contains { scheme in
+            guard let url = Self.fileURL(scheme) else { return false }
+            return FileManager.default.fileExists(atPath: url.path)
+        }
+        guard !hasAny, let data = try? Data(contentsOf: legacy), let image = UIImage(data: data) else { return }
+        write(image, to: .light)
+        write(image, to: .dark)
     }
 
     var hasImage: Bool { lightImage != nil || darkImage != nil }
@@ -305,10 +321,15 @@ struct ClearUIKitBackdrops: UIViewControllerRepresentable {
         }
 
         func apply() {
-            var cur: UIViewController? = parent
+            // `UIWindow` 自己也是黑的：只清 view controller 的话，最底那层仍然是系统黑。
+            if let window = view.window {
+                window.backgroundColor = active ? .clear : nil
+            }
+            // 从自身一路向上清到 window 的根控制器（内容和导航控制器都在链上）。
+            var cur: UIViewController? = self
             var depth = 0
-            while let vc = cur, depth < 6 {
-                if vc.isViewLoaded {
+            while let vc = cur, depth < 12 {
+                if vc.isViewLoaded, vc.presentedViewController == nil {
                     vc.view.backgroundColor = active ? .clear : nil
                     vc.view.isOpaque = false
                 }
