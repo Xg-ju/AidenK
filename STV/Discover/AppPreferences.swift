@@ -77,7 +77,9 @@ final class AppAccentStore: ObservableObject {
         var colors = d.stringArray(forKey: Self.colorsKey) ?? []
         // 旧版本只有单张自定义色，升级后补进列表，避免自选色「看起来丢了」。
         if let hex, !colors.contains(hex) { colors.append(hex) }
-        self.customColors = colors
+        // 去重 + 规范化：旧数据里可能有重复或大小写不同的同一个色，
+        // 色点行用 `ForEach(..., id: \.self)` 渲染，id 重复会直接让 App 崩在「我的」页。
+        self.customColors = Self.sanitizedColors(colors)
         Self.refreshSmartPair()
         let pair = Self.resolve(id: saved, hex: hex)
         Self.activePair = pair
@@ -100,6 +102,19 @@ final class AppAccentStore: ObservableObject {
         if selectedID == Self.smartID { return "智能" }
         if selectedID == "custom" { return "自定义色" }
         return Self.presets.first { $0.id == selectedID }?.title ?? "荧光绿"
+    }
+
+    /// 色点列表清洗：只留合法 hex，忽略大小写去重，最多 `maxCustomColors` 个。
+    static func sanitizedColors(_ raw: [String]) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for item in raw {
+            guard let n = normalizedHex(item), !seen.contains(n) else { continue }
+            seen.insert(n)
+            out.append(n)
+            if out.count >= maxCustomColors { break }
+        }
+        return out
     }
 
     /// 还能不能再加一个自定义色（达到 4 个就提示，不再新增）。
@@ -267,7 +282,8 @@ final class AppAccentStore: ObservableObject {
             colors.append(hex)
             d.set(colors, forKey: Self.colorsKey)
         }
-        if customColors != colors { customColors = colors }
+        let clean = Self.sanitizedColors(colors)
+        if customColors != clean { customColors = clean }
         Self.applyFromStores()
     }
 
