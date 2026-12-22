@@ -4,13 +4,21 @@ name: build core + IPA
 # MyDouyinCore.xcframework 编出来，再链进 i短剧 打未签名 IPA 发 Release。
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner：默认 macos-26（系统液态玻璃）；排队被抢占时可改 macos-15 出应急包"
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
 
 permissions:
   contents: write
 
 jobs:
   core:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - name: Checkout app
@@ -47,7 +55,7 @@ jobs:
 
   ipa:
     needs: core
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 120
     steps:
       - name: Checkout app
@@ -72,7 +80,7 @@ jobs:
           path: |
             DerivedDataRelease/Build/Intermediates.noindex
             DerivedDataRelease/ModuleCache.noindex
-          key: dd-${{ runner.os }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          key: dd-${{ inputs.runner || 'macos-26' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
           restore-keys: |
             dd-${{ runner.os }}-
 
