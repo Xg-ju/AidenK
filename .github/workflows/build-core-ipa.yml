@@ -81,7 +81,10 @@ jobs:
             DerivedDataRelease/Build/Intermediates.noindex
             DerivedDataRelease/ModuleCache.noindex
           key: dd-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          # 先按同一个 runner 镜像的前缀兜底（源码改了 hash 变了也能复用上一次的中间产物），
+          # 再退回旧命名的 `dd-macOS-`，避免每次改一行代码都整包冷编 20 分钟以上。
           restore-keys: |
+            dd-${{ inputs.runner || 'macos-15' }}-
             dd-${{ runner.os }}-
 
       - name: Download core
