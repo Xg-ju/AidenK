@@ -28,7 +28,8 @@ struct ProfileView: View {
                     YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
                         .frame(width: 62, height: 8)
                 }
-                .padding(.horizontal, layout.tier == .compact ? 20 : layout.pagePadding)
+                // 标题与卡片同一内容容器：卡片外边界 = pagePadding，卡片左缘正好贴着「我的」。
+                .padding(.horizontal, layout.pagePadding)
 
                 if layout.tier == .expanded {
                     // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
@@ -50,7 +51,8 @@ struct ProfileView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 12)
+                    // 账号卡 / 设置卡各自带 16pt 内边距，这里补到 pagePadding，让左缘与标题对齐。
+                    .padding(.horizontal, layout.pagePadding - 16)
                     .frame(maxWidth: 1240)
                     .frame(maxWidth: .infinity)
                 } else {
@@ -65,6 +67,7 @@ struct ProfileView: View {
                         backupAndMaintenance
                         versionFooter
                     }
+                    .padding(.horizontal, layout.pagePadding - 16)
                     .frame(maxWidth: layout.tier == .medium ? 740 : .infinity)
                     .frame(maxWidth: .infinity)
                 }

@@ -322,6 +322,9 @@ enum AppBackup {
         struct ProfileData: Codable {
             var nickname: String? = nil
             var signature: String? = nil
+            /// 生日（`yyyy-MM-dd`）与 MBTI：跟着账号一起进 `.idjbackup`，换机不丢。
+            var birthday: String? = nil
+            var mbti: String? = nil
             var avatarShape: String? = nil
             var avatarFrame: String? = nil
             /// 压缩后的头像源图（JPEG，Codable 以 base64 落盘）。
@@ -1288,6 +1291,8 @@ enum AppBackup {
             profile: PortableData.ProfileData(
                 nickname: LocalProfileStore.shared.nickname,
                 signature: LocalProfileStore.shared.signature,
+                birthday: LocalProfileStore.shared.birthdayText,
+                mbti: LocalProfileStore.shared.mbti,
                 avatarShape: LocalProfileStore.shared.avatarShape.rawValue,
                 avatarFrame: LocalProfileStore.shared.avatarFrame.rawValue,
                 avatarSourceJPEG: LocalProfileStore.shared.avatarSourceBackupData,
@@ -1310,6 +1315,9 @@ enum AppBackup {
         if let profile = portable.profile {
             if let name = profile.nickname, !name.isEmpty { LocalProfileStore.shared.rename(name) }
             if let sig = profile.signature { LocalProfileStore.shared.setSignature(sig) }
+            // 生日 / MBTI：旧备份没有这两个字段时保持现值不动。
+            if let day = profile.birthday { LocalProfileStore.shared.birthday = LocalProfileStore.dayFormatter.date(from: day) }
+            if let mbti = profile.mbti, LocalProfileStore.mbtiTypes.contains(mbti) { LocalProfileStore.shared.mbti = mbti }
             if let shape = profile.avatarShape.flatMap(AvatarShape.init(rawValue:)) {
                 LocalProfileStore.shared.avatarShape = shape
             }
