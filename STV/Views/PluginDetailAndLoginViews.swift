@@ -555,6 +555,15 @@ struct PluginDetailView: View {
                                     message = "已退出 \(p.manifest.name) 账号"
                                 }
                             }
+                        } else if accounts.supportsFieldLogin(id) {
+                            ForEach(accounts.accountFields(id)) { s in settingRow(p, s) }
+                            DSRow("登录 \(p.manifest.name) 账号", icon: "person.badge.key",
+                                  subtitle: "用上面的账号密码登录，成功后同步观看进度与收藏", chevron: true) {
+                                Task {
+                                    if let err = await accounts.signInWithFields(id, values: [:]) { message = err }
+                                    else { message = "已登录 \(p.manifest.name) 账号" }
+                                }
+                            }
                         } else {
                             DSRow("登录 \(p.manifest.name) 账号", icon: accounts.supportsQrLogin(id) ? "qrcode.viewfinder" : "person.crop.circle",
                                   subtitle: accounts.supportsQrLogin(id) ? "支持扫码登录与云端进度/收藏同步" : "在独立浏览器中登录", chevron: true) {
@@ -567,8 +576,8 @@ struct PluginDetailView: View {
                     }
                     .task { if accounts.isLoggedIn(id) { _ = await accounts.refreshProfile(id, pullAfter: false) } }
                 }
-                if let settings = p.manifest.settings, !settings.isEmpty {
-                    DSSection("设置") { ForEach(settings) { s in settingRow(p, s) } }
+                if !plainSettings(p).isEmpty {
+                    DSSection("设置") { ForEach(plainSettings(p)) { s in settingRow(p, s) } }
                 }
                 DSSection("可访问的域名", footer: "站点换了新镜像时，可以在这里手动授权新域名（只允许 example.com 或 *.example.com）。") {
                     ForEach(p.manifest.httpDomains, id: \.self) { DSRow($0, icon: "globe") }
@@ -622,6 +631,10 @@ struct PluginDetailView: View {
 
     private struct VerifyTarget: Identifiable { let url: URL; var id: String { url.absoluteString } }
 
+    private func plainSettings(_ p: InstalledPlugin) -> [PluginManifest.Setting] {
+        (p.manifest.settings ?? []).filter { ($0.group ?? "") != "account" }
+    }
+
     @ViewBuilder private func settingRow(_ p: InstalledPlugin, _ s: PluginManifest.Setting) -> some View {
         switch s.type {
         case "select":
@@ -636,7 +649,7 @@ struct PluginDetailView: View {
         default:
             VStack(alignment: .leading, spacing: 8) {
                 Text(s.name).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
-                DSTextField(s.name, text: Binding(get: { p.settings[s.key] ?? s.default ?? "" }, set: { store.setSetting(id, s.key, $0) }))
+                DSTextField(s.name, text: Binding(get: { p.settings[s.key] ?? s.default ?? "" }, set: { store.setSetting(id, s.key, $0) }), secure: s.secure == true)
             }
             .dsRow()
         }
@@ -698,6 +711,8 @@ struct PluginLoginSheet: View {
     @State private var savingCookie = false
     @State private var toast: String?
     @State private var generation = 0
+    @State private var fieldDrafts: [String: String] = [:]
+    @State private var signingIn = false
 
     private var pluginName: String { PluginStore.snapshot(pluginID)?.manifest.name ?? "插件" }
     private var musicKind: MusicSourceKind? {
@@ -705,6 +720,7 @@ struct PluginLoginSheet: View {
         return MusicSourceKind.fromPluginID(pluginID)
     }
     private var supportsQr: Bool { accounts.supportsQrLogin(pluginID) }
+    private var accountSettings: [PluginManifest.Setting] { accounts.accountFields(pluginID) }
     private var webURL: URL? { accounts.loginURL(for: pluginID) }
 
     var body: some View {
@@ -713,6 +729,8 @@ struct PluginLoginSheet: View {
                 MusicSourceLoginSheet(pluginID: pluginID, kind: kind) { _ in
                     onLoggedIn()
                 }
+            } else if !accountSettings.isEmpty {
+                fieldsBody
             } else if useManualCookie {
                 manualCookieBody
             } else if useWebView || !supportsQr, let url = webURL {
@@ -737,6 +755,54 @@ struct PluginLoginSheet: View {
             }
         }
         .dsToast($toast, icon: "checkmark.circle.fill")
+    }
+
+    private var fieldsBody: some View {
+        DSSheet("\(pluginName) 登录", subtitle: "填这个插件的账号和密码，会话只保存在本机", onClose: { dismiss() }) {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(accountSettings) { s in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.name).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary)
+                        DSTextField(s.name, text: Binding(
+                            get: { fieldDrafts[s.key] ?? (PluginStore.snapshot(pluginID)?.settings[s.key] ?? "") },
+                            set: { fieldDrafts[s.key] = $0 }
+                        ), secure: s.secure == true)
+                    }
+                }
+                Button {
+                    Task { await submitFields() }
+                } label: {
+                    ZStack {
+                        PillButtonLabel(title: signingIn ? "" : "登录", tone: .accent, expand: true)
+                        if signingIn { DSSpinner(size: 18, tint: STVTheme.onAccent) }
+                    }
+                }
+                .buttonStyle(PressScale(scale: 0.98))
+                .disabled(signingIn || accountSettings.contains { (fieldDrafts[$0.key] ?? PluginStore.snapshot(pluginID)?.settings[$0.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+                if let errorText {
+                    Text(errorText).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.accentWarm)
+                }
+                Spacer()
+            }
+            .padding(20)
+        }
+        .dsSheetChrome([.medium, .large])
+    }
+
+    private func submitFields() async {
+        signingIn = true
+        errorText = nil
+        defer { signingIn = false }
+        var values: [String: String] = [:]
+        for s in accountSettings {
+            values[s.key] = fieldDrafts[s.key] ?? (PluginStore.snapshot(pluginID)?.settings[s.key] ?? "")
+        }
+        if let err = await accounts.signInWithFields(pluginID, values: values) {
+            errorText = err
+            return
+        }
+        onLoggedIn()
+        dismiss()
     }
 
     private var manualCookieBody: some View {
