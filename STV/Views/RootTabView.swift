@@ -55,7 +55,7 @@ struct RootTabView: View {
     @ObservedObject private var achievements = AchievementCenter.shared
     /// 强调色 / 全局字号 / 局部字体覆盖签名：各页按它重算静态语义色，但不重建视图身份（滚动位置保留）。
     private var themeTick: Int {
-        "\(accentStore.selectedID)|\(accentStore.customHex ?? "")|\(textStore.scale)|\(fontRoles.overrides.count)".hashValue
+        "\(accentStore.selectedID)|\(accentStore.customHex ?? "")|\(textStore.scaleValue)|\(fontRoles.overrides.count)".hashValue
     }
 
     @State private var tab: Int
