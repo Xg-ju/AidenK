@@ -596,7 +596,9 @@ private struct ProfileAppearanceSection: View {
 
     /// 色块上的对勾颜色：按底色亮度选黑 / 白，保证对比度。
     private func onColor(for fill: Color) -> Color {
-        let style: UIUserInterfaceStyle = scheme == .dark ? .dark : .light
+        // 显式用 ColorScheme 比较、显式给 UIUserInterfaceStyle 分支类型，
+        // 避免 .dark / .light 在两个枚举里同名导致类型推断落到 ColorScheme。
+        let style: UIUserInterfaceStyle = (scheme == ColorScheme.dark) ? UIUserInterfaceStyle.dark : UIUserInterfaceStyle.light
         let resolved = UIColor(fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard resolved.getRed(&r, green: &g, blue: &b, alpha: &a) else { return .white }
