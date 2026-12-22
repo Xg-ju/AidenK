@@ -62,6 +62,17 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
+      # 每次 runner 都是干净的：缓存 DerivedData 让增量编译命中上一版的目标文件，
+      # 命中时通常能把 20 分钟量级的整包编译压到一半左右。
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          # 只缓存中间产物，不缓存 Products，避免复用上一版的 .app。
+          path: DerivedDataRelease/Build/Intermediates.noindex
+          key: dd-${{ runner.os }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          restore-keys: |
+            dd-${{ runner.os }}-
+
       - name: Download core
         uses: actions/download-artifact@v4
         with:

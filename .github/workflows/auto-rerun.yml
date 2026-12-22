@@ -1,0 +1,51 @@
+name: auto rerun
+
+# macOS runner 排队久了会被 GitHub 直接 cancelled，而且一步都还没跑（steps 全为空），
+# 只能人工重跑。这里在构建结束时判断「是不是一步都没跑就被取消」，是就自动重排，
+# 最多重排 2 次，避免死循环。
+on:
+  workflow_run:
+    workflows: ["build core + IPA"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Rerun when the runner was cancelled before any step ran
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          echo "run $RUN_ID attempt $ATTEMPT"
+          if [ "${ATTEMPT:-1}" -ge 3 ]; then
+            echo "已重排过 ${ATTEMPT} 次，不再自动重试"
+            exit 0
+          fi
+
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}"
+          jobs_json="$(curl -sS -H "Authorization: token ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "${api}/jobs?per_page=20")"
+          ran="$(echo "${jobs_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(sum(1 for j in (d.get("jobs") or []) if len(j.get("steps") or []) > 0))')"
+          echo "真的跑过步骤的 job 数：${ran}"
+          if [ "${ran}" -ne 0 ]; then
+            echo "有步骤执行过（真实失败或部分成功），不自动重排"
+            exit 0
+          fi
+
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: token ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "${api}/rerun-failed-jobs")"
+          echo "rerun-failed-jobs -> ${code}"
+          case "${code}" in
+            201|204) echo "已自动重排" ;;
+            *) echo "重排请求未被接受（${code}），保持原状" ;;
+          esac
