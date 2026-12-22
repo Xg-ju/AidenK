@@ -14,6 +14,7 @@
 - 删除自定义侧栏能力：展开/收起、仅图标窄栏、拖拽调宽、侧栏宽度滑块、手机左上角展开按钮
 - 删除 NavPrefsStore 与「导航设置」面板（navigationPosition / sidebarCollapsed / sidebarWidth 及持久化键）
 - 首页顶部恢复原版 LiquidEdgeFade 处理，不再按胶囊高度下移
+- 删除依赖侧栏拖拽的隐藏成就「边界测试员」（h_edge），该信号已无来源、永远无法解锁
 - 自定义背景、强调色、字体、账号卡、徽章、平台「发现」页等定制保持不变
 
 ## 1.0.41 (build 52)

@@ -170,7 +170,6 @@ extension BadgeSpec {
         .init(id: "h_dawn", name: "破晓追剧人", detail: "在 05:00–06:59 打开 App。", icon: "sunrise", rarity: .silver, category: .hidden, shape: .star, hidden: true),
         .init(id: "h_hex", name: "六边形战士", detail: "访问过发现 / 首页 / 找剧 / 音乐 / 小说 / 我的全部主模块。", icon: "hexagon", rarity: .gold, category: .hidden, shape: .hexagon, hidden: true),
         .init(id: "h_platform", name: "平台巡游", detail: "切换使用过人人视频、懂片帝、红果短剧、抖音。", icon: "airplane.departure", rarity: .gold, category: .hidden, shape: .shield, hidden: true),
-        .init(id: "h_edge", name: "边界测试员", detail: "把侧栏宽度拖到最小或最大。", icon: "arrow.left.and.right", rarity: .bronze, category: .hidden, shape: .coin, hidden: true),
         .init(id: "h_decor", name: "装修大师", detail: "开过自定义背景、换过头像形状、加过标签、切过浅/深色。", icon: "paintbrush.pointed.fill", rarity: .platinum, category: .hidden, shape: .star, hidden: true),
         .init(id: "h_egg", name: "彩蛋猎人", detail: "连续点击关于 / 版本号 7 次。", icon: "wand.and.stars", rarity: .silver, category: .hidden, shape: .hexagon, hidden: true),
         .init(id: "h_ark", name: "数据方舟", detail: "完成过一次备份或还原 .idjbackup。", icon: "shippingbox.fill", rarity: .gold, category: .hidden, shape: .shield, hidden: true),
@@ -429,7 +428,6 @@ final class AchievementCenter: ObservableObject {
         case "h_dawn": return signals.contains("night.dawn")
         case "h_hex": return visitedTabs.isSuperset(of: ["discover", "home", "category", "music", "novel", "profile"])
         case "h_platform": return usedPlatforms.isSuperset(of: ["renren", "dongpian", "hongguo", "douyin"])
-        case "h_edge": return signals.contains("sidebar.edge")
         case "h_decor":
             return signals.contains("decor.background") && signals.contains("decor.shape")
                 && signals.contains("identity.tags") && signals.contains("decor.appearance")
