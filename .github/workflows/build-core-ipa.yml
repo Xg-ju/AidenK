@@ -68,7 +68,10 @@ jobs:
         uses: actions/cache@v4
         with:
           # 只缓存中间产物，不缓存 Products，避免复用上一版的 .app。
-          path: DerivedDataRelease/Build/Intermediates.noindex
+          # ModuleCache 单独缓存：Swift 标准库与系统模块的预编译结果命中率最高。
+          path: |
+            DerivedDataRelease/Build/Intermediates.noindex
+            DerivedDataRelease/ModuleCache.noindex
           key: dd-${{ runner.os }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
           restore-keys: |
             dd-${{ runner.os }}-
