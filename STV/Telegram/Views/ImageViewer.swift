@@ -37,7 +37,7 @@ struct ImageViewer: View {
                         LiquidGlassIconButton(systemName: "xmark", label: "关闭", size: 44, onMedia: true) { dismiss() }
                             .accessibilityIdentifier("viewer.close")
                         Spacer()
-                        Text("\(index + 1) / \(items.count)").font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(.white)
+                        Text("\(index + 1) / \(items.count)").font(.stv(15, weight: .medium).monospacedDigit()).foregroundStyle(.white)
                             .padding(.horizontal, 16).frame(height: 36)
                             .liquidGlassCapsule(tone: .clear, onMedia: true)
                             .accessibilityIdentifier("viewer.counter")

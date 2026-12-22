@@ -89,6 +89,7 @@ private struct DSFont: ViewModifier {
         if let family = AppTextStore.family(role: role) ?? AppFontStore.activeFamily {
             content.font(.custom(family, size: scaledSize).weight(resolvedWeight))
         } else {
+            // 这里已经按角色/全局倍率算过尺寸，不能再走 `.stv`（会二次缩放）。
             content.font(.system(size: scaledSize, weight: resolvedWeight))
         }
     }

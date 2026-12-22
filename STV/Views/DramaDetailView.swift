@@ -2711,7 +2711,7 @@ struct ResolveProbeHost: View {
         return e.isEmpty ? "7683440834066271256" : e
     }
     var body: some View {
-        ScrollView { Text(lines.joined(separator: "\n")).font(.system(.footnote, design: .monospaced)).padding() }
+        ScrollView { Text(lines.joined(separator: "\n")).font(.stv(.footnote, design: .monospaced)).padding() }
             .task { await run() }
     }
     private func run() async {
@@ -2738,7 +2738,7 @@ struct RelatedProbeHost: View {
     @State private var text = "probing…"
     var body: some View {
         ScrollView {
-            Text(text).font(.system(.caption, design: .monospaced)).foregroundStyle(.white)
+            Text(text).font(.stv(.caption, design: .monospaced)).foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading).padding()
         }
         .background(Color.black)

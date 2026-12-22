@@ -267,7 +267,7 @@ struct AvatarFrameLayer: View {
                         .fill(STVTheme.accentPrimary)
                         .frame(width: size * 0.16, height: size * 0.16)
                         .overlay(Image(systemName: "checkmark")
-                            .font(.system(size: size * 0.08, weight: .bold))
+                            .font(.stv(size * 0.08, weight: .bold))
                             .foregroundStyle(STVTheme.accentOnPrimary))
                         .offset(x: -inset * 0.35, y: -inset * 0.35)
                 }
@@ -286,7 +286,7 @@ struct AvatarFrameLayer: View {
                     }
                     if effective == AvatarFrame.heart {
                         Image(systemName: "heart.fill")
-                            .font(.system(size: size * 0.1, weight: .semibold))
+                            .font(.stv(size * 0.1, weight: .semibold))
                             .foregroundStyle(STVTheme.favorite)
                             .offset(x: size * 0.3, y: -size * 0.3)
                     }
@@ -603,7 +603,7 @@ struct AvatarCropCanvas: View {
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "person.crop.circle.badge.plus")
-                    .font(.system(size: 32, weight: .light))
+                    .font(.stv(32, weight: .light))
                     .foregroundStyle(STVTheme.textTertiary)
                 Text("还没有头像")
                     .font(.stv(13, weight: .medium))
@@ -874,7 +874,7 @@ struct AvatarEditorSheet: View {
     private var cameraButton: some View {
         PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
             Image(systemName: "camera.fill")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.stv(15, weight: .semibold))
                 .foregroundStyle(STVTheme.accentPrimary)
                 .frame(width: 44, height: 44)
                 .background(.ultraThinMaterial, in: Circle())
@@ -890,14 +890,14 @@ struct AvatarEditorSheet: View {
     private var zoomRow: some View {
         HStack(spacing: 10) {
             Image(systemName: "minus.magnifyingglass")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textTertiary)
             Slider(value: scaleBinding, in: AvatarCropParams.minScale...AvatarCropParams.maxScale)
                 .tint(STVTheme.accentPrimary)
                 .disabled(source == nil)
                 .accessibilityLabel("裁剪框大小")
             Image(systemName: "plus.magnifyingglass")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.stv(12, weight: .semibold))
                 .foregroundStyle(STVTheme.textTertiary)
             Button {
                 resetCrop()

@@ -297,7 +297,7 @@ struct TGMediaGrid: View {
                         .font(.stv(17, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 44, height: 44).background(.black.opacity(0.42), in: Circle())
                     if it.duration > 0 {
-                        Text(Fmt.clock(it.duration)).font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white)
+                        Text(Fmt.clock(it.duration)).font(.stv(11, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 2).background(.black.opacity(0.55), in: Capsule())
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(6)
                     }

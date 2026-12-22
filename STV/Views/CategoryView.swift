@@ -5,6 +5,8 @@ import SwiftUI
 /// 筛选找片 = one card panel (segmented 剧种, named chip rows, 已选 summary + 重置) that collapses into a sticky glass
 /// strip once it scrolls away; 「展开」 springs back to the full panel.
 struct CategoryView: View {
+    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
+    var themeTick: Int = 0
     enum Mode: String, CaseIterable { case rank = "榜单", filter = "筛选找片" }
     @ObservedObject private var pluginStore = PluginStore.shared
     @State private var mode: Mode = {
@@ -106,6 +108,7 @@ struct CategoryView: View {
     }
 
     var body: some View {
+        let _ = themeTick
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

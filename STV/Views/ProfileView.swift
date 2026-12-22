@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ProfileView: View {
+    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
+    var themeTick: Int = 0
     @State private var message: String?
     @State private var loginPluginID: String?
     @State private var backupBusy: String?
@@ -14,6 +16,7 @@ struct ProfileView: View {
     @Environment(\.layoutMetrics) private var layout
 
     var body: some View {
+        let _ = themeTick
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -34,11 +37,11 @@ struct ProfileView: View {
                     // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
                     EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
-                            ProfileAccountSection()
-                            PlatformAccountsCard()
-                            PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
-                            ProfileLibrary(compactGrid: true)
-                            ProfileLinks(refreshTick: refreshTick)
+                            ProfileAccountSection(themeTick: themeTick)
+                            PlatformAccountsCard(themeTick: themeTick)
+                            PluginAccountsSection(themeTick: themeTick, message: $message, loginPluginID: $loginPluginID)
+                            ProfileLibrary(themeTick: themeTick, compactGrid: true)
+                            ProfileLinks(themeTick: themeTick, refreshTick: refreshTick)
                             versionFooter
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -55,12 +58,12 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
-                        ProfileAccountSection()
-                        PlatformAccountsCard()
-                        PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
-                        ProfileLibrary()
+                        ProfileAccountSection(themeTick: themeTick)
+                        PlatformAccountsCard(themeTick: themeTick)
+                        PluginAccountsSection(themeTick: themeTick, message: $message, loginPluginID: $loginPluginID)
+                        ProfileLibrary(themeTick: themeTick)
                         ProfileAppearanceSection()
-                        ProfileLinks(refreshTick: refreshTick)
+                        ProfileLinks(themeTick: themeTick, refreshTick: refreshTick)
                         updateSection
                         backupAndMaintenance
                         versionFooter
@@ -207,6 +210,8 @@ struct ProfileView: View {
 // Every block observes only what it shows: playback progress, plugin installs or a profile refresh re-render one block.
 
 private struct PluginAccountsSection: View {
+    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
+    var themeTick: Int = 0
     @Binding var message: String?
     @Binding var loginPluginID: String?
     @State private var showAllSheet = false
@@ -219,6 +224,7 @@ private struct PluginAccountsSection: View {
     }
 
     var body: some View {
+        let _ = themeTick
         if loginPlugins.count == 1, let plugin = loginPlugins.first {
             accountCard(plugin)
                 .padding(.horizontal, 16)
@@ -323,10 +329,13 @@ private struct PluginAccountsSection: View {
 }
 
 private struct ProfileLibrary: View {
+    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
+    var themeTick: Int = 0
     var compactGrid = false
     @ObservedObject private var library = LibraryStore.shared
     @Environment(\.layoutMetrics) private var layout
     var body: some View {
+        let _ = themeTick
         let watching = Array(library.continueWatching.prefix(10)), favorites = library.favorites
         let preview = Array(favorites.prefix(6))
         let landscape = preview.first?.isLandscapeCover ?? false
@@ -366,6 +375,7 @@ private struct ProfileAppearanceSection: View {
     @ObservedObject private var accent = AppAccentStore.shared
     @State private var showBackground = false
     @State private var showFonts = false
+    @State private var showAccentSheet = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -391,6 +401,11 @@ private struct ProfileAppearanceSection: View {
                 )
 
                 accentPicker
+                    .sheet(isPresented: $showAccentSheet) {
+                        AccentColorSheet()
+                            .presentationDetents([.medium, .large])
+                            .presentationDragIndicator(.visible)
+                    }
             }
             .padding(14)
             .dsCard(20)
@@ -550,47 +565,55 @@ private struct ProfileAppearanceSection: View {
 
     /// 「＋」添加入口：虚线圆，选色后立刻加入色块行并设为当前强调色。
     private var addAccentButton: some View {
-        ColorPicker("添加颜色", selection: accent.customColor, supportsOpacity: false)
-            .labelsHidden()
-            .frame(width: 30, height: 30)
-            .opacity(0.02)
-            .overlay {
-                ZStack {
-                    Circle()
-                        .strokeBorder(style: StrokeStyle(lineWidth: 1.3, dash: [3.4, 3]))
-                        .foregroundStyle(STVTheme.tertiary)
-                    Image(systemName: "plus")
-                        .font(.stv(12, weight: .semibold))
-                        .foregroundStyle(STVTheme.secondary)
-                }
-                .allowsHitTesting(false)
+        Button {
+            DS.tick()
+            showAccentSheet = true
+        } label: {
+            ZStack {
+                Circle()
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1.3, dash: [3.4, 3]))
+                    .foregroundStyle(STVTheme.tertiary)
+                Image(systemName: "plus")
+                    .font(.stv(12, weight: .semibold))
+                    .foregroundStyle(STVTheme.secondary)
             }
-            .accessibilityIdentifier("profile.accent.add")
+            .frame(width: 30, height: 30)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("添加颜色")
+        .accessibilityIdentifier("profile.accent.add")
     }
 
     /// 彩虹圈取色器：外圈渐变环 + 中心当前色，点击打开系统取色器。
     private var rainbowAccentPicker: some View {
-        ZStack {
-            Circle()
-                .fill(accent.displayColor)
-                .frame(width: 21, height: 21)
-                .overlay { Circle().strokeBorder(Color.black.opacity(0.55), lineWidth: 1.4) }
-            Circle()
-                .strokeBorder(
-                    AngularGradient(
-                        colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
-                                 .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
-                        center: .center
-                    ),
-                    lineWidth: 2.6
-                )
-                .frame(width: 30, height: 30)
-            ColorPicker("自定义取色", selection: accent.customColor, supportsOpacity: false)
-                .labelsHidden()
-                .frame(width: 30, height: 30)
-                .opacity(0.02)
+        Button {
+            DS.tick()
+            showAccentSheet = true
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(accent.displayColor)
+                    .frame(width: 21, height: 21)
+                    .overlay { Circle().strokeBorder(Color.black.opacity(0.55), lineWidth: 1.4) }
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
+                                     .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
+                            center: .center
+                        ),
+                        lineWidth: 2.6
+                    )
+                    .frame(width: 30, height: 30)
+            }
+            .frame(width: 30, height: 30)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
         }
-        .frame(width: 30, height: 30)
+        .buttonStyle(.plain)
+        .accessibilityLabel("自定义取色")
         .accessibilityIdentifier("profile.accent.picker")
     }
 
@@ -716,6 +739,8 @@ private struct ProfileAppearanceSection: View {
 }
 
 private struct ProfileLinks: View {
+    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
+    var themeTick: Int = 0
     var refreshTick: Int = 0
     @ObservedObject private var gate = SourceGate.shared
     /// Counts of stores that load from disk: read after the first frame instead of while 我的 is being built.
@@ -723,6 +748,7 @@ private struct ProfileLinks: View {
     private struct Counts: Equatable { var music: String?; var downloads: String?; var plugins: String? }
 
     var body: some View {
+        let _ = themeTick
         VStack(alignment: .leading, spacing: 18) {
             // 资源管理：下载管理 → 片源管理 → 音乐与音源管理 → 插件
             DSSection("资源管理", separatorInset: 58) {

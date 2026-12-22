@@ -159,6 +159,28 @@ final class AppAccentStore: ObservableObject {
         Self.applyFromStores()
     }
 
+    /// 从 Hex 字符串新增 / 选中一个颜色（自绘取色弹窗走这里，不依赖 `UIColor(Color)` 的取分量）。
+    /// 返回 false 表示 Hex 非法，调用方据此提示。
+    @discardableResult
+    func addHex(_ raw: String) -> Bool {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, UInt32(s, radix: 16) != nil else { return false }
+        let hex = "#" + s.uppercased()
+        if isSelected(hex: hex) { return true }
+        if !customColors.contains(where: { $0.uppercased() == hex }) {
+            customColors.append(hex)
+            UserDefaults.standard.set(customColors, forKey: Self.colorsKey)
+        }
+        customHex = hex
+        selectedID = "custom"
+        let d = UserDefaults.standard
+        d.set(hex, forKey: Self.customKey)
+        d.set("custom", forKey: Self.selectedKey)
+        Self.applyFromStores()
+        return true
+    }
+
     /// 删除一个自定义色块；预设色不可删，正在用的这个被删时回落到默认强调色。
     func deleteCustom(_ hex: String) {
         guard customColors.contains(where: { $0.uppercased() == hex.uppercased() }) else { return }
@@ -242,6 +264,15 @@ final class AppAccentStore: ObservableObject {
     }
 
     static func hex(_ color: UIColor) -> String? {
+        // 宽色域 / 灰度 / 图案色用 getRed 会失败，先转 sRGB 再取分量，避免「添加颜色」静默失败。
+        if let space = CGColorSpace(name: CGColorSpace.sRGB),
+           let srgb = color.cgColor.converted(to: space, intent: .defaultIntent, options: nil),
+           let comps = srgb.components, comps.count >= 3 {
+            return String(format: "#%02X%02X%02X",
+                          Int((min(max(comps[0], 0), 1) * 255).rounded()),
+                          Int((min(max(comps[1], 0), 1) * 255).rounded()),
+                          Int((min(max(comps[2], 0), 1) * 255).rounded()))
+        }
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard color.getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
         return String(format: "#%02X%02X%02X",

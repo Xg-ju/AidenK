@@ -5,6 +5,8 @@ import SwiftUI
 /// 分类条联动（选中项自动滚到居中、指示条跟随）。每页：二级榜单选择 → 竖海报 hero → 真实榜单分段。
 /// 横滑冲突：hero 轮播区域内的横滑归轮播；其它区域横滑翻来源页；首页是根页面，没有系统侧滑返回。
 struct HomeView: View {
+    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
+    var themeTick: Int = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var gate = SourceGate.shared
     @ObservedObject private var pluginStore = PluginStore.shared
@@ -57,7 +59,8 @@ struct HomeView: View {
         "\(gate.revision)-\(pluginStore.revision)"
     }
 
-    init() {
+    init(themeTick: Int = 0) {
+        self.themeTick = themeTick
         let e = ProcessInfo.processInfo.environment["STV_HOME_TAB"] ?? ""
         var src = HomeSource.all.first ?? .discoverEmpty, sub: [HomeSource: HomeTab] = [:]
         if e == "actorRank" { src = .hongguo; sub[.hongguo] = .actorRank }
@@ -189,6 +192,7 @@ struct HomeView: View {
     }
 
     var body: some View {
+        let _ = themeTick
         ZStack(alignment: .top) {
             adaptedPagerContainer
 

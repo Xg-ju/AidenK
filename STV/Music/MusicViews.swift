@@ -3,6 +3,8 @@ import SwiftUI
 /// Coda-inspired Music root tab (`推荐 · 探索 · 典藏 · 音乐库`), with dedicated iPad floating-sidebar
 /// two-column layout and crisp iPhone single-column layout. All upstream music logic stays untouched.
 struct MusicHomeView: View {
+    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
+    var themeTick: Int = 0
     enum SubTab: String, CaseIterable, Hashable {
         case discover = "推荐"
         case charts = "探索"
@@ -21,7 +23,8 @@ struct MusicHomeView: View {
 
     var isRootTab: Bool = true
 
-    init(isRootTab: Bool = true) {
+    init(themeTick: Int = 0, isRootTab: Bool = true) {
+        self.themeTick = themeTick
         self.isRootTab = isRootTab
     }
 
@@ -101,6 +104,7 @@ struct MusicHomeView: View {
     var isShortViewport: Bool { !isWideLayout && layout.height < 740 }
 
     var body: some View {
+        let _ = themeTick
         ZStack(alignment: .top) {
             CodaTheme.canvas(scheme)
                 .padding(.leading, -railInset)
