@@ -710,9 +710,10 @@ struct PlatformAccountsCard: View {
                         .dsFont(11, relativeTo: .caption2)
                         .foregroundStyle(STVTheme.tertiary)
                 }
-                .padding(16)
+                // 底部多留 16pt：最后一块内容能完整滚出，不被 home indicator 咬掉。
+                .padding(16).padding(.bottom, 16)
             }
-            .background(STVTheme.bg.ignoresSafeArea())
+            .background(STVTheme.sheet.ignoresSafeArea())
             .navigationTitle("平台账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
