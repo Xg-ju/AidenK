@@ -139,7 +139,13 @@ final class AppBackgroundStore: ObservableObject {
     private func refreshActive() {
         Self.isActive = enabled && hasImage
         // 选了「智能高亮」时，背景换图要让高亮色跟着重算。
-        AppAccentStore.shared.refreshSmartIfSelected()
+        // 注意：本店可能正是在 `AppAccentStore.init` 里被带起来的（它要读背景图算主色），
+        // 此时同步回调 `AppAccentStore.shared` 会重入未初始化完的静态单例并直接崩溃，
+        // 所以延后一拍，并且只在强调色店已经初始化完成时才回调。
+        DispatchQueue.main.async {
+            guard AppAccentStore.isBootstrapped else { return }
+            AppAccentStore.shared.refreshSmartIfSelected()
+        }
     }
 }
 

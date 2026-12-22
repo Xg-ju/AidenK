@@ -58,6 +58,10 @@ final class AppAccentStore: ObservableObject {
     nonisolated(unsafe) static var activeOnColor: UIColor?
     /// 智能色点解析出的深 / 浅两档（选「智能」时生效）。
     nonisolated(unsafe) static var smartPair: (light: UIColor, dark: UIColor)?
+    /// 单例初始化是否已完成。
+    /// 初始化过程中会去读 `AppBackgroundStore.shared`，而背景店初始化末尾又会回调本店；
+    /// 这里留一个标记，让回调在「本店还没初始化完」时直接跳过，避免静态单例重入把 App 崩掉。
+    nonisolated(unsafe) static var isBootstrapped = false
 
     @Published private(set) var selectedID: String
     @Published private(set) var customHex: String?
@@ -78,6 +82,7 @@ final class AppAccentStore: ObservableObject {
         let pair = Self.resolve(id: saved, hex: hex)
         Self.activePair = pair
         Self.activeOnColor = Self.onColor(for: pair)
+        Self.isBootstrapped = true
     }
 
     /// 是否仍在使用主题自带颜色。
