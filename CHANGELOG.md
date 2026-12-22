@@ -7,6 +7,15 @@
 - Release 标题 = `AidenK <MARKETING_VERSION> 更新`，每次发布把 `project.yml` 里的 `MARKETING_VERSION` 末位 +1（1.0.45 → 1.0.46 …），列表里就能看出迭代顺序；
 - 小节标题里的版本号只是记录当时打进包里的 `MARKETING_VERSION`，脚本不靠它匹配，改不改都不影响发版。
 
+## 1.0.42 (build 53)
+
+- 导航回到原版实现：窄屏底部悬浮玻璃胶囊 + 宽屏左侧 72pt 悬浮玻璃图标轨，两者互斥、只在根页面显示
+- 删除顶部悬浮导航胶囊（MainTopNavBar）及其顶部占位偏移机制（topNavInset / topNavInsetPadding）
+- 删除自定义侧栏能力：展开/收起、仅图标窄栏、拖拽调宽、侧栏宽度滑块、手机左上角展开按钮
+- 删除 NavPrefsStore 与「导航设置」面板（navigationPosition / sidebarCollapsed / sidebarWidth 及持久化键）
+- 首页顶部恢复原版 LiquidEdgeFade 处理，不再按胶囊高度下移
+- 自定义背景、强调色、字体、账号卡、徽章、平台「发现」页等定制保持不变
+
 ## 1.0.41 (build 52)
 
 - 弹层背景去重：sheet 的底图只由底层 backdrop 画一次，不再和内容层各画一遍（同一张图叠两次会让弹层发闷、发暗）
