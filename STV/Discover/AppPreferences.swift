@@ -329,7 +329,7 @@ final class AppAccentStore: ObservableObject {
     /// 归一化十六进制：兼容大小写、有无 #、3 位自动补 6 位，统一输出 `#RRGGBB`。
     static func normalizedHex(_ raw: String) -> String? {
         guard var s = strippedHex(raw) else { return nil }
-        if s.count == 3 { s = String(s.map { "\($0)\($0)" }) }
+        if s.count == 3 { s = String(s.map { "\($0)\($0)" }.joined()) }
         guard s.count == 6, UInt32(s, radix: 16) != nil else { return nil }
         return "#" + s.uppercased()
     }

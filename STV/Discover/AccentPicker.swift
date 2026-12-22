@@ -184,7 +184,7 @@ struct AccentPickerSheet: View {
                 applyHex(normalized, updateField: true)
             } label: {
                 Text("应用")
-                    .dsFont(13, weight: .semibold, role: .button)
+                    .dsFont(13, .semibold, role: .button)
                     .foregroundStyle(STVTheme.accentOnPrimary)
                     .padding(.horizontal, 14)
                     .frame(height: 44)
