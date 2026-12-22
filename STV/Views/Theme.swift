@@ -120,13 +120,27 @@ enum STVTheme {
     /// 开了自定义背景时整页让出底色，背景图从最底层透上来。
     /// 有自定义背景图时页面底色必须透明，否则会把根视图最底层那张图盖死。
     /// 静态标记只做快速判断，再兜一层 Store 的真实状态，避免晚一拍导致整页还是黑的。
-    static var bg: Color {
-        if AppBackgroundStore.isActive { return .clear }
+    /// 背景是否真的在生效：直接读 store 的真实状态，不依赖那个可能「晚一拍」的静态标记，
+    /// 否则换字体/换主题触发整树重绘的瞬间会读到旧值，页面又画回不透明底色把图盖死。
+    static var backgroundActive: Bool {
         let store = AppBackgroundStore.shared
-        return (store.enabled && store.hasImage) ? .clear : bgBase
+        return store.enabled && store.hasImage
     }
-    static let surface = adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
-    static let elevated = adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
+    static var bg: Color { backgroundActive ? .clear : bgBase }
+    /// 页面里的常态面（列表行、弹出面）。启用自定义背景时改半透明，避免整片纯白把图盖死。
+    static var surface: Color {
+        guard backgroundActive else {
+            return adaptive(light: (1, 1, 1), dark: (0.078, 0.078, 0.094))
+        }
+        return rgba(light: (255, 255, 255, 0.68), dark: (14, 14, 16, 0.55))
+    }
+    /// 次级面（卡片内的分区底）。同上：有背景时浅/深给出一致的透出比例。
+    static var elevated: Color {
+        guard backgroundActive else {
+            return adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
+        }
+        return rgba(light: (255, 255, 255, 0.55), dark: (24, 24, 28, 0.60))
+    }
     static let text = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
     static let secondary = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
     /// 主题自带高亮色（荧光绿 / 橄榄绿）。强调色未自定义时全站都回落到它。
@@ -161,7 +175,14 @@ enum STVTheme {
     static let ok = rgba(light: (30, 158, 87, 1), dark: (95, 208, 138, 1))
     static let okSoft = rgba(light: (30, 158, 87, 0.12), dark: (95, 208, 138, 0.14))
     /// Cards: crisp obsidian translucency in dark, warm white + subtle rim in light.
-    static let card = rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.055))
+    /// 卡片底色：没有自定义背景时保持原主题（浅色纯白、深色微透白）；
+    /// 启用背景后两套模式统一改成半透明，浅色不会再糊一层不透明白。
+    static var card: Color {
+        guard backgroundActive else {
+            return rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.055))
+        }
+        return rgba(light: (255, 255, 255, 0.72), dark: (12, 12, 14, 0.52))
+    }
     static let cardBorder = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.11))
     /// Selected thumb of the segmented control and neutral ("全部") chips.
     static let thumb = rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.16))

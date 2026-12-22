@@ -775,17 +775,34 @@ struct LiquidGlassButtonStyle: ButtonStyle {
 
 private struct LiquidSheetBackgroundModifier: ViewModifier {
     @Environment(\.appVisualTheme) private var visualTheme
+    @ObservedObject private var background = AppBackgroundStore.shared
+
+    /// 开了自定义背景：把系统给 sheet 的那层不透明底让出去，换成和主页面同一套底层背景
+    /// （图片 → 模糊 → 压暗）。背景只挂在 `.background`，不参与 sheet 内容的尺寸计算。
+    private var useCustomBackdrop: Bool { background.enabled && background.hasImage }
+
     @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), visualTheme == .liquidGlass {
             content
         } else {
-            content.compatPresentationBackground(STVTheme.sheet)
+            themed(content)
         }
         #else
-        content.compatPresentationBackground(STVTheme.sheet)
+        themed(content)
         #endif
+    }
+
+    @ViewBuilder
+    private func themed(_ content: Content) -> some View {
+        if useCustomBackdrop {
+            content
+                .compatPresentationBackground(Color.clear)
+                .background { AppBackgroundLayer() }
+        } else {
+            content.compatPresentationBackground(STVTheme.sheet)
+        }
     }
 }
 

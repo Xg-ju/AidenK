@@ -167,6 +167,16 @@ struct RootTabView: View {
     var body: some View {
         ZStack {
             AppBackgroundLayer()
+            // presentation（sheet / fullScreenCover）是独立层级，根背景图透不进去；
+            // 这里只在 UIKit 层给被呈现的视图垫同一张图，不参与任何页面布局计算。
+            SheetBackdropProbe(
+                enabled: background.enabled && background.hasImage,
+                image: background.resolvedImage(for: colorScheme),
+                blur: background.blur,
+                dim: background.dim,
+                dark: colorScheme == .dark
+            )
+            .frame(width: 0, height: 0)
             // Measure window viewport ignoring software keyboard so opening the keyboard never collapses
             // `LayoutMetrics.height` below 740 pt and shrinks titles/cards/spacing on standard iPhones.
             GeometryReader { stableGeo in

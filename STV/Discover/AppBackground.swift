@@ -13,6 +13,8 @@ final class AppBackgroundStore: ObservableObject {
     static let enabledKey = "stv.bg.enabled"
     static let blurKey = "stv.bg.blur"
     static let dimKey = "stv.bg.dim"
+    /// 「浅色/深色共用一张图」：管图片的使用方式，和「启用背景」是两个独立开关。
+    static let sharedKey = "stv.bg.shared"
 
     @Published private(set) var lightImage: UIImage?
     @Published private(set) var darkImage: UIImage?
@@ -28,6 +30,18 @@ final class AppBackgroundStore: ObservableObject {
     }
     @Published var dim: Double {
         didSet { UserDefaults.standard.set(dim, forKey: Self.dimKey) }
+    }
+    /// 共用一张图：开=深浅都用同一张，关=各自独立。切换它只改「图片怎么用」，不动启用状态。
+    @Published var sharedImage: Bool {
+        didSet {
+            UserDefaults.standard.set(sharedImage, forKey: Self.sharedKey)
+            guard sharedImage, let image = lightImage ?? darkImage else { return }
+            write(image, to: .light)
+            write(image, to: .dark)
+            lightImage = image
+            darkImage = image
+            refreshActive()
+        }
     }
 
     private static var dirURL: URL? {
@@ -50,11 +64,17 @@ final class AppBackgroundStore: ObservableObject {
         blur = min(max(savedBlur, 0), 30)
         let savedDim = d.object(forKey: Self.dimKey) as? Double ?? 0.18
         dim = min(max(savedDim, 0), 0.8)
+        sharedImage = d.object(forKey: Self.sharedKey) as? Bool ?? false
         migrateLegacyImageIfNeeded()
         for scheme in [ColorScheme.light, .dark] {
             guard let url = Self.fileURL(scheme), let data = try? Data(contentsOf: url) else { continue }
             let img = UIImage(data: data)
             if scheme == .dark { darkImage = img } else { lightImage = img }
+        }
+        // 自检：开关是开的、但图片读不出来（文件丢了/损坏），不能留一个「显示已开启却没背景」的假成功。
+        if enabled && !hasImage {
+            enabled = false
+            UserDefaults.standard.set(false, forKey: Self.enabledKey)
         }
         refreshActive()
     }
@@ -78,14 +98,18 @@ final class AppBackgroundStore: ObservableObject {
 
     /// 给某个颜色模式设置背景图；`shared` 为真时两个模式共用同一张。
     func setImage(_ image: UIImage, scheme: ColorScheme, shared: Bool = false) {
-        write(image, to: .light)
-        write(image, to: .dark)
-        if shared {
+        let reallyShared = shared || sharedImage
+        if reallyShared {
+            write(image, to: .light)
+            write(image, to: .dark)
             lightImage = image
             darkImage = image
         } else if scheme == .dark {
+            // 只写深色那一份，浅色图必须保留，否则「分别设置」会互相覆盖。
+            write(image, to: .dark)
             darkImage = image
         } else {
+            write(image, to: .light)
             lightImage = image
         }
         enabled = true
@@ -154,7 +178,6 @@ struct AppBackgroundSettingsView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var busy = false
     @State private var editDark = false
-    @State private var sharedImage = false
 
     private var editScheme: ColorScheme { editDark ? .dark : .light }
 
@@ -162,17 +185,16 @@ struct AppBackgroundSettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             preview
 
-            Picker("要设置哪一套", selection: $editDark) {
-                Text("浅色背景").tag(false)
-                Text("深色背景").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .tint(STVTheme.accent)
-
-            Toggle(isOn: $sharedImage) {
-                Text("浅色/深色共用一张图")
-                    .font(.stv(14, weight: .medium))
-                    .foregroundStyle(STVTheme.text)
+            // 顺序按约定：先决定「图片怎么用」，再决定「要不要显示」。
+            Toggle(isOn: $store.sharedImage) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("浅色/深色共用一张图")
+                        .font(.stv(14, weight: .medium))
+                        .foregroundStyle(STVTheme.text)
+                    Text(store.sharedImage ? "两种外观使用同一张背景，只需选一次" : "浅色和深色各用一张，按当前外观自动切换")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.tertiary)
+                }
             }
             .tint(STVTheme.accent)
 
@@ -183,6 +205,22 @@ struct AppBackgroundSettingsView: View {
             }
             .tint(STVTheme.accent)
             .disabled(!store.hasImage)
+
+            if store.enabled && !store.hasImage {
+                // 不该出现：开关开着却没有可用图片。这里直接把真实状态说清楚，才不让人以为设置生效了。
+                Text("开关已开启但没有可用的背景图，请先选择一张图片。")
+                    .font(.stv(12))
+                    .foregroundStyle(STVTheme.accentWarm)
+            }
+
+            if !store.sharedImage {
+                Picker("要设置哪一套", selection: $editDark) {
+                    Text("浅色背景").tag(false)
+                    Text("深色背景").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .tint(STVTheme.accent)
+            }
 
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                 Label(store.resolvedImage(for: editScheme) == nil ? "为\(editDark ? "深色" : "浅色")选一张图" : "更换\(editDark ? "深色" : "浅色")背景图", systemImage: "photo.on.rectangle.angled")
@@ -223,7 +261,7 @@ struct AppBackgroundSettingsView: View {
                 let image = data.flatMap { UIImage(data: $0) }
                 await MainActor.run {
                     if let image {
-                        store.setImage(image, scheme: editScheme, shared: sharedImage)
+                        store.setImage(image, scheme: editScheme, shared: store.sharedImage)
                     }
                     busy = false
                     pickerItem = nil
