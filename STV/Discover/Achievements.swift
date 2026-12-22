@@ -985,33 +985,32 @@ struct PinnedBadgesRow: View {
     var body: some View {
         // 没有佩戴徽章时整行不出现，卡片不会留一条空行。
         if !center.wornBadges.isEmpty {
-            Button {
+            // 用 onTapGesture 而不是 Button 包住：否则会吞掉横向拖动，徽章一多就滑不动。
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(center.wornBadges) { spec in
+                        BadgeMedal(spec: spec, size: 30, lit: true, showsLock: false)
+                            .accessibilityLabel(spec.name)
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 2)
+            }
+            .frame(height: 34)
+            // 左右边缘渐隐，提示还能继续横滑。
+            .mask(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.04),
+                    .init(color: .black, location: 0.94),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .leading, endPoint: .trailing)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
                 DS.tick()
                 showAll = true
-            } label: {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(center.wornBadges) { spec in
-                            BadgeMedal(spec: spec, size: 30, lit: true, showsLock: false)
-                                .accessibilityLabel(spec.name)
-                        }
-                    }
-                    .padding(.horizontal, 2)
-                    .padding(.vertical, 2)
-                }
-                .frame(height: 34)
-                // 左右边缘渐隐，提示还能继续横滑。
-                .mask(
-                    LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.04),
-                        .init(color: .black, location: 0.94),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .leading, endPoint: .trailing)
-                )
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .sheet(isPresented: $showAll) { AchievementsView() }
             .accessibilityIdentifier("profile.pinnedBadges")
         }
