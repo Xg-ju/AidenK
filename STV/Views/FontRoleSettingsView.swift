@@ -37,9 +37,9 @@ struct FontRoleSettingsView: View {
                     .disabled(roles.customisedCount == 0)
                 }
             }
-            .padding(.top, 16).padding(.bottom, 32)
+            .padding(.vertical, 16)
         }
-        .background(STVTheme.sheet.ignoresSafeArea())
+        .background(STVTheme.bg.ignoresSafeArea())
         .navigationTitle("局部字体设置")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { role in
@@ -135,7 +135,7 @@ struct FontRoleEditorView: View {
             }
             .padding(.vertical, 16)
         }
-        .background(STVTheme.sheet.ignoresSafeArea())
+        .background(STVTheme.bg.ignoresSafeArea())
         .navigationTitle(role.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

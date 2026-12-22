@@ -319,8 +319,6 @@ final class LocalProfileStore: ObservableObject {
 
 /// 「我的」顶部账号卡：头像（可裁剪 + 换形状）→ 昵称 → 个性标签 → 使用天数。
 struct ProfileAccountSection: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     @ObservedObject private var store = LocalProfileStore.shared
     @ObservedObject private var center = AchievementCenter.shared
     @Environment(\.layoutMetrics) private var layout
@@ -332,7 +330,6 @@ struct ProfileAccountSection: View {
     @State private var toast: String?
 
     var body: some View {
-        let _ = themeTick
         VStack(alignment: .leading, spacing: 12) {
             identity
             AchievementCardRow()
@@ -404,7 +401,7 @@ struct ProfileAccountSection: View {
 
     private func statChip(icon: String, text: String) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: icon).font(.stv(9, weight: .semibold))
+            Image(systemName: icon).font(.system(size: 9, weight: .semibold))
             Text(text).font(.stv(10, weight: .semibold))
         }
         .foregroundStyle(STVTheme.accentPrimary)
@@ -421,7 +418,7 @@ struct ProfileAccountSection: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "quote.opening")
-                    .font(.stv(9, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(STVTheme.textTertiary)
                 Text(store.signature.isEmpty ? "点击添加个性签名..." : store.signature)
                     .font(.stv(12.5))
@@ -494,7 +491,7 @@ struct ProfileAccountSection: View {
             ZStack(alignment: .bottomTrailing) {
                 AvatarView(size: 72)
                 Image(systemName: "camera.fill")
-                    .font(.stv(9, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(STVTheme.accentOnPrimary)
                     .frame(width: 20, height: 20)
                     .background(STVTheme.accentPrimary, in: Circle())
@@ -634,8 +631,6 @@ struct TagsEditorSheet: View {
 /// 「我的」页的平台账号卡：位置在「片源插件账号」上方。
 /// 副标题那行就是个性签名（没写签名时显示「已登录 x/8 个平台 · 已使用 x 天」）。
 struct PlatformAccountsCard: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     @ObservedObject private var store = LocalProfileStore.shared
     @StateObject private var status = DiscoverStatusStore()
     @State private var signed: [String: Bool] = [:]
@@ -652,7 +647,6 @@ struct PlatformAccountsCard: View {
     }
 
     var body: some View {
-        let _ = themeTick
         Button {
             DS.tick()
             showManage = true
@@ -710,10 +704,9 @@ struct PlatformAccountsCard: View {
                         .dsFont(11, relativeTo: .caption2)
                         .foregroundStyle(STVTheme.tertiary)
                 }
-                // 底部多留 16pt：最后一块内容能完整滚出，不被 home indicator 咬掉。
-                .padding(16).padding(.bottom, 16)
+                .padding(16)
             }
-            .background(STVTheme.sheet.ignoresSafeArea())
+            .background(STVTheme.bg.ignoresSafeArea())
             .navigationTitle("平台账号")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

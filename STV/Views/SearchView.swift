@@ -172,8 +172,6 @@ enum PinyinMatcher {
 }
 
 struct SearchView: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     var pushed = false
     var initialQuery: String? = nil
     var initialSource: DramaSource? = nil
@@ -203,8 +201,7 @@ struct SearchView: View {
     @ObservedObject private var pluginStore = PluginStore.shared
 
     @MainActor
-    init(themeTick: Int = 0, pushed: Bool = false, initialQuery: String? = nil, initialSource: DramaSource? = nil, initialFolderID: String? = nil, startEditingHistory: Bool = false) {
-        self.themeTick = themeTick
+    init(pushed: Bool = false, initialQuery: String? = nil, initialSource: DramaSource? = nil, initialFolderID: String? = nil, startEditingHistory: Bool = false) {
         self.pushed = pushed
         let trimmedInitial = initialQuery?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.initialQuery = trimmedInitial?.isEmpty == false ? trimmedInitial : nil
@@ -265,7 +262,6 @@ struct SearchView: View {
     }
 
     var body: some View {
-        let _ = themeTick
         ScrollView {
             if gate.searchSources.isEmpty {
                 VStack(spacing: 16) {

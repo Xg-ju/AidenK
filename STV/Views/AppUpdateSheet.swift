@@ -108,7 +108,7 @@ struct AppUpdateSheet: View {
                 }
                 .padding(20)
             }
-            .background(STVTheme.sheet.ignoresSafeArea())
+            .background(STVTheme.bg.ignoresSafeArea())
             .navigationTitle("版本更新")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -155,7 +155,7 @@ struct AppUpdateMirrorSheet: View {
                 }
                 .padding(20)
             }
-            .background(STVTheme.sheet.ignoresSafeArea())
+            .background(STVTheme.bg.ignoresSafeArea())
             .navigationTitle("更新加速镜像")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -250,7 +250,7 @@ struct AppReleaseListSheet: View {
                     }
                 }
             }
-            .background(STVTheme.sheet.ignoresSafeArea())
+            .background(STVTheme.bg.ignoresSafeArea())
             .navigationTitle("iOS 版本列表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -46,8 +46,6 @@ struct NovelTextView: UIViewRepresentable {
 
 /// 小说 tab: unified STVTheme shelf — one atmospheric continue hero, borderless quick strip, open 3-column grid.
 struct NovelHomeView: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     var embedded = false
     @ObservedObject private var store = NovelStore.shared
     private enum ShelfFilter: String, CaseIterable { case all = "全部", reading = "在读", local = "本地" }
@@ -86,7 +84,6 @@ struct NovelHomeView: View {
     }
 
     var body: some View {
-        let _ = themeTick
         // Sorted once per render; the shelf used to be re-sorted by every sub-view that mentioned it.
         let shelf = store.shelf, books = filtered(shelf)
         ScrollView {

@@ -517,7 +517,7 @@ struct MangaDetailView: View {
                 switch off?.state {
                 case .done?: icon("checkmark.circle.fill", STVTheme.ok, "删除下载") { store.deleteOffline(d.item, c) }
                 case .running?:
-                    Text("\(off!.files.count)/\(max(off!.total, 1))").font(.stv(11).monospacedDigit()).foregroundStyle(STVTheme.secondary).frame(minWidth: 44)
+                    Text("\(off!.files.count)/\(max(off!.total, 1))").font(.caption2.monospacedDigit()).foregroundStyle(STVTheme.secondary).frame(minWidth: 44)
                 case .failed?: icon("exclamationmark.arrow.circlepath", STVTheme.accentWarm, "重新下载") { store.download(d.item, c) }
                 case nil: icon("arrow.down.circle", STVTheme.tertiary, "下载") { store.download(d.item, c) }
                 }

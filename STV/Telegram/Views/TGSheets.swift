@@ -78,7 +78,7 @@ struct TGBotSheet: View {
         DSSheet("机器人链接", subtitle: "@\(link.bot)") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("参数：\(link.payload)").font(.stv(12, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                    Text("参数：\(link.payload)").font(.caption.monospaced()).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                     Text(td.state.isReady
                          ? "将以你的 Telegram 账号向该机器人发送 /start \(link.payload)，并在这里显示它的回复。不会自动批量发送。"
                          : "以账号身份与机器人交互需要先在「频道 → 管理 → TDLib 登录」登录（\(td.state.label)）。也可以直接在 Telegram 里打开。")
@@ -458,7 +458,7 @@ struct DownloadsView: View {
                 case .failed: Text(d.error ?? "失败").dsFont(12, relativeTo: .caption).foregroundStyle(DSTone.danger).lineLimit(2)
                 default:
                     DSProgressBar(value: d.progress)
-                    Text(stateText(d)).font(.stv(11).monospacedDigit()).foregroundStyle(STVTheme.secondary)
+                    Text(stateText(d)).font(.caption2.monospacedDigit()).foregroundStyle(STVTheme.secondary)
                 }
             }
             Spacer(minLength: 0)

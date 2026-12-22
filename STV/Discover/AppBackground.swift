@@ -319,7 +319,7 @@ struct AppBackgroundSettingsView: View {
                 Text(title).font(.stv(14)).foregroundStyle(STVTheme.secondary)
                 Spacer()
                 Text(String(format: "%.0f", value.wrappedValue.scaled(to: range)))
-                    .font(.stv(12).monospacedDigit())
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(STVTheme.tertiary)
             }
             Slider(value: value, in: range)

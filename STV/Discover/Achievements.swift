@@ -547,11 +547,11 @@ struct BadgeMedal: View {
 
             if lit {
                 Image(systemName: spec.icon)
-                    .font(.stv(size * 0.34, weight: .semibold))
+                    .font(.system(size: size * 0.34, weight: .semibold))
                     .foregroundStyle(STVTheme.accentOnPrimary.opacity(0.92))
             } else if showsLock {
                 Image(systemName: spec.hidden ? "questionmark" : "lock.fill")
-                    .font(.stv(size * 0.28, weight: .bold))
+                    .font(.system(size: size * 0.28, weight: .bold))
                     .foregroundStyle(STVTheme.textTertiary)
             }
         }
@@ -610,7 +610,7 @@ struct AchievementCardRow: View {
                     Spacer(minLength: 0)
                     HStack(spacing: 2) {
                         Text("全部徽章")
-                        Image(systemName: "chevron.right").font(.stv(9, weight: .bold))
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
                     }
                     .font(.stv(10, weight: .medium))
                     .foregroundStyle(STVTheme.textTertiary)
@@ -797,7 +797,7 @@ struct AchievementsView: View {
             action()
         } label: {
             Image(systemName: symbol)
-                .font(.stv(11, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(STVTheme.textPrimary)
                 .frame(width: 26, height: 26)
                 .background(STVTheme.glassBackground, in: Circle())
@@ -991,7 +991,7 @@ struct PinnedBadgesRow: View {
                 if center.pinned.isEmpty {
                     HStack(spacing: 5) {
                         Image(systemName: "rosette")
-                            .font(.stv(10, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                         Text("点徽章可佩戴到昵称下方")
                             .font(.stv(9.5, design: .rounded))
                     }

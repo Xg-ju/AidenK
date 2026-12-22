@@ -53,11 +53,6 @@ struct RootTabView: View {
     @ObservedObject private var textStore = AppTextStore.shared
     @ObservedObject private var fontRoles = AppFontRoleStore.shared
     @ObservedObject private var achievements = AchievementCenter.shared
-    /// 强调色 / 全局字号 / 局部字体覆盖签名：各页按它重算静态语义色，但不重建视图身份（滚动位置保留）。
-    private var themeTick: Int {
-        "\(accentStore.selectedID)|\(accentStore.customHex ?? "")|\(textStore.scaleValue)|\(fontRoles.overrides.count)".hashValue
-    }
-
     @State private var tab: Int
     @State private var previousTab: Int
     @State private var outgoingTab: Int = -1
@@ -204,9 +199,7 @@ struct RootTabView: View {
             // 否则各页仍画着不透明的底色，自定义背景就被盖住了（换字体同理）。
             // 强调色也在这里：静态语义色（`STVTheme.accent`）只有重建内容树才会应用到全部页面，
             // 否则已渲染的页面还留着旧颜色，看起来像「切换没生效」。
-            // 强调色 / 字号 / 局部字体覆盖不再进 shellKey：那些变化只驱动语义色重算，
-            // 用 `.id` 重建整棵树会把各页 ScrollView 顶回顶部（「切换强调色回顶」就是这个原因）。
-            let shellKey = "\(background.enabled && background.hasImage ? "bg" : "plain")|\(fonts.selectedID ?? "sys")"
+            let shellKey = "\(background.enabled && background.hasImage ? "bg" : "plain")|\(fonts.selectedID ?? "sys")|\(accentStore.selectedID)|\(accentStore.customHex ?? "")"
             let playerExpanded = musicPlayer.showFullPlayer
             let clampedDrag = min(max(musicDragProgress, 0), 1)
             let rootScale: CGFloat = (!playerExpanded || reduceMotion) ? 1.0 : (0.94 + 0.06 * clampedDrag)
@@ -413,17 +406,17 @@ struct RootTabView: View {
         // Deterministic lazy-mounted tab container for iOS 16–25, Doodle theme, and wide-screen rail mode.
         ZStack {
             let railInset: CGFloat = metrics.useRail ? metrics.railWidth : 0
-            tabSlot(0, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { HomeView(themeTick: themeTick) }
-            tabSlot(Self.platformsTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { PlatformDiscoverView(themeTick: themeTick) }
-            tabSlot(2, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { CategoryView(themeTick: themeTick) }
+            tabSlot(0, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { HomeView() }
+            tabSlot(Self.platformsTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { PlatformDiscoverView() }
+            tabSlot(2, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { CategoryView() }
             if gate.showMusicTab {
-                tabSlot(Self.musicTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { MusicHomeView(themeTick: themeTick, isRootTab: true) }
+                tabSlot(Self.musicTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { MusicHomeView(isRootTab: true) }
             }
             if gate.showNovelTab {
-                tabSlot(Self.novelTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { NovelHomeView(themeTick: themeTick, embedded: false) }
+                tabSlot(Self.novelTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { NovelHomeView(embedded: false) }
             }
-            tabSlot(Self.profileTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { ProfileView(themeTick: themeTick) }
-            tabSlot(Self.searchTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { SearchView(themeTick: themeTick) }
+            tabSlot(Self.profileTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { ProfileView() }
+            tabSlot(Self.searchTabId, reserveBottomBar: !metrics.useRail, leadingRail: railInset) { SearchView() }
         }
     }
 
@@ -494,13 +487,13 @@ struct RootTabView: View {
     @ViewBuilder
     private func nativeTabRootContent(_ idx: Int) -> some View {
         switch idx {
-        case 0: HomeView(themeTick: themeTick)
-        case Self.platformsTabId: PlatformDiscoverView(themeTick: themeTick)
-        case 2: CategoryView(themeTick: themeTick)
-        case Self.musicTabId: MusicHomeView(themeTick: themeTick, isRootTab: true)
-        case Self.novelTabId: NovelHomeView(themeTick: themeTick, embedded: false)
-        case Self.profileTabId: ProfileView(themeTick: themeTick)
-        default: SearchView(themeTick: themeTick)
+        case 0: HomeView()
+        case Self.platformsTabId: PlatformDiscoverView()
+        case 2: CategoryView()
+        case Self.musicTabId: MusicHomeView(isRootTab: true)
+        case Self.novelTabId: NovelHomeView(embedded: false)
+        case Self.profileTabId: ProfileView()
+        default: SearchView()
         }
     }
     #endif

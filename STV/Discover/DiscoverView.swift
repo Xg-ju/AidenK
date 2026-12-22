@@ -4,8 +4,6 @@ import SwiftUI
 /// 平台是一条数据（`DiscoverPlatform`），换平台只换 `current`，页面本身不跳转，
 /// 所以从作品进详情再返回时，导航状态始终是干净的。
 struct PlatformDiscoverView: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     @StateObject private var status = DiscoverStatusStore()
     @StateObject private var search = PlatformSearchModel()
     @State private var current: String = DiscoverPlatform.all.first?.id ?? "douyin"
@@ -22,7 +20,6 @@ struct PlatformDiscoverView: View {
     }
 
     var body: some View {
-        let _ = themeTick
         VStack(spacing: 0) {
             header
             PlatformHomeView(platform: platform,

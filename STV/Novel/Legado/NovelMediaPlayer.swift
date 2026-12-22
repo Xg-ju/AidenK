@@ -884,7 +884,7 @@ private struct AudioScrubber: View {
                 Spacer()
                 Text(text(clock.duration))
             }
-            .font(.stv(12).monospacedDigit()).foregroundStyle(.white.opacity(0.72))
+            .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.72))
         }
     }
 }

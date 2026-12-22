@@ -689,7 +689,7 @@ struct PlayerCoreLicenses: View {
                     .accessibilityIdentifier("licenses.\(it.id)")
                 if open == it.id {
                     ForEach(it.files, id: \.self) { f in
-                        Text(text(f)).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                        Text(text(f)).font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                     }
                 }
             }
@@ -721,7 +721,7 @@ struct LicensesView: View {
                         .font(.stv(12)).foregroundStyle(STVTheme.secondary)
                     Button { withAnimation(DS.panel) { expanded.toggle() } } label: { MiniButtonLabel(title: expanded ? "收起许可证全文" : "查看 Apache-2.0 全文") }.buttonStyle(PressScale())
                     if expanded {
-                        Text(licenseText).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.secondary)
+                        Text(licenseText).font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.secondary)
                             .textSelection(.enabled)
                     }
                 }
@@ -757,7 +757,7 @@ struct LicensesView: View {
                     Button { withAnimation(DS.panel) { qjsExpanded.toggle() } } label: { MiniButtonLabel(title: qjsExpanded ? "收起许可证全文" : "查看 MIT 全文") }.buttonStyle(PressScale())
                     if qjsExpanded {
                         Text(Bundle.main.url(forResource: "quickjs-ng-LICENSE", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "MIT")
-                            .font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                            .font(.system(.caption2, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -809,14 +809,14 @@ struct SiteLogView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(summary, id: \.self) { s in
-                    Text(s).font(.stv(12, design: .monospaced)).foregroundStyle(STVTheme.text)
+                    Text(s).font(.caption.monospaced()).foregroundStyle(STVTheme.text)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                         .dsCard(16)
                 }
                 Text("事件（最新在下）").dsFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).padding(.top, 6)
                 if lines.isEmpty { Text("暂无记录").font(.stv(12)).foregroundStyle(STVTheme.secondary) }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                    Text(l).font(.stv(11, design: .monospaced)).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
+                    Text(l).font(.caption2.monospaced()).foregroundStyle(STVTheme.secondary).textSelection(.enabled)
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 32)

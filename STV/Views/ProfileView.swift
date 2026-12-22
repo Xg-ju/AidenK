@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct ProfileView: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     @State private var message: String?
     @State private var loginPluginID: String?
     @State private var backupBusy: String?
@@ -16,7 +14,6 @@ struct ProfileView: View {
     @Environment(\.layoutMetrics) private var layout
 
     var body: some View {
-        let _ = themeTick
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -31,18 +28,17 @@ struct ProfileView: View {
                     YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
                         .frame(width: 62, height: 8)
                 }
-                // 标题与卡片同一内容容器：卡片外边界 = pagePadding，所以卡片左边缘正好贴着「我的」。
-                .padding(.horizontal, layout.pagePadding)
+                .padding(.horizontal, layout.tier == .compact ? 20 : layout.pagePadding)
 
                 if layout.tier == .expanded {
                     // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
                     EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
-                            ProfileAccountSection(themeTick: themeTick)
-                            PlatformAccountsCard(themeTick: themeTick)
-                            PluginAccountsSection(themeTick: themeTick, message: $message, loginPluginID: $loginPluginID)
-                            ProfileLibrary(themeTick: themeTick, compactGrid: true)
-                            ProfileLinks(themeTick: themeTick, refreshTick: refreshTick)
+                            ProfileAccountSection()
+                            PlatformAccountsCard()
+                            PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
+                            ProfileLibrary(compactGrid: true)
+                            ProfileLinks(refreshTick: refreshTick)
                             versionFooter
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,23 +50,21 @@ struct ProfileView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    // DSSection 自带 16pt 内边距，这里补到 pagePadding，让卡片外边界与标题左对齐。
-                    .padding(.horizontal, layout.pagePadding - 16)
+                    .padding(.horizontal, 12)
                     .frame(maxWidth: 1240)
                     .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
-                        ProfileAccountSection(themeTick: themeTick)
-                        PlatformAccountsCard(themeTick: themeTick)
-                        PluginAccountsSection(themeTick: themeTick, message: $message, loginPluginID: $loginPluginID)
-                        ProfileLibrary(themeTick: themeTick)
+                        ProfileAccountSection()
+                        PlatformAccountsCard()
+                        PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
+                        ProfileLibrary()
                         ProfileAppearanceSection()
-                        ProfileLinks(themeTick: themeTick, refreshTick: refreshTick)
+                        ProfileLinks(refreshTick: refreshTick)
                         updateSection
                         backupAndMaintenance
                         versionFooter
                     }
-                    .padding(.horizontal, layout.pagePadding - 16)
                     .frame(maxWidth: layout.tier == .medium ? 740 : .infinity)
                     .frame(maxWidth: .infinity)
                 }
@@ -213,8 +207,6 @@ struct ProfileView: View {
 // Every block observes only what it shows: playback progress, plugin installs or a profile refresh re-render one block.
 
 private struct PluginAccountsSection: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     @Binding var message: String?
     @Binding var loginPluginID: String?
     @State private var showAllSheet = false
@@ -227,7 +219,6 @@ private struct PluginAccountsSection: View {
     }
 
     var body: some View {
-        let _ = themeTick
         if loginPlugins.count == 1, let plugin = loginPlugins.first {
             accountCard(plugin)
                 .padding(.horizontal, 16)
@@ -332,13 +323,10 @@ private struct PluginAccountsSection: View {
 }
 
 private struct ProfileLibrary: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     var compactGrid = false
     @ObservedObject private var library = LibraryStore.shared
     @Environment(\.layoutMetrics) private var layout
     var body: some View {
-        let _ = themeTick
         let watching = Array(library.continueWatching.prefix(10)), favorites = library.favorites
         let preview = Array(favorites.prefix(6))
         let landscape = preview.first?.isLandscapeCover ?? false
@@ -378,7 +366,6 @@ private struct ProfileAppearanceSection: View {
     @ObservedObject private var accent = AppAccentStore.shared
     @State private var showBackground = false
     @State private var showFonts = false
-    @State private var showAccentSheet = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -402,20 +389,15 @@ private struct ProfileAppearanceSection: View {
                     label: \.title,
                     idPrefix: "profile.appearance"
                 )
+
+                accentPicker
             }
             .padding(14)
             .dsCard(20)
             .padding(.horizontal, 16)
 
-            // 与设置卡片同一个容器和行样式：自定义高亮 → 自定义背景 → 自定义字体。
+            // 与设置卡片同一个容器和行样式；自定义背景在上，自定义字体在下。
             DSSection(separatorInset: 58) {
-                accentRow
-                    .sheet(isPresented: $showAccentSheet) {
-                        AccentColorSheet()
-                            .presentationDetents([.medium, .large])
-                            .presentationDragIndicator(.visible)
-                    }
-
                 DSRow("自定义背景", icon: "photo.on.rectangle.angled",
                       value: AppBackgroundStore.shared.enabled ? "已开启" : "未开启", chevron: true,
                       action: {
@@ -424,9 +406,16 @@ private struct ProfileAppearanceSection: View {
                 })
                 .accessibilityIdentifier("profile.background")
                 .sheet(isPresented: $showBackground) {
-                    AppSheetContainer("自定义背景", onClose: { showBackground = false }) {
-                        AppBackgroundSettingsView()
+                    NavigationStack {
+                        ScrollView { AppBackgroundSettingsView().padding(16) }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("自定义背景")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showBackground = false } }
+                            }
                     }
+                    .presentationDetents([.medium, .large])
                 }
 
                 DSRow("自定义字体", icon: "textformat",
@@ -437,25 +426,50 @@ private struct ProfileAppearanceSection: View {
                 })
                 .accessibilityIdentifier("profile.fonts")
                 .sheet(isPresented: $showFonts) {
-                    AppSheetContainer("自定义字体", onClose: { showFonts = false }) {
-                        AppFontSettingsView()
+                    NavigationStack {
+                        ScrollView { AppFontSettingsView() }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("自定义字体")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showFonts = false } }
+                            }
                     }
+                    .presentationDetents([.medium, .large])
                 }
             }
         }
     }
 
-    // MARK: 自定义高亮
+    // MARK: 强调色
 
-    /// 一行：色块（预设 + 自定义 + 「＋」+ 彩虹圈）+ 最右当前色名（用它自己的高亮色显示）+ 轻量「恢复默认」。
-    /// 色块行可横向滚动，不会挤压右侧色名与恢复默认。
-    private var accentRow: some View {
-        HStack(spacing: 10) {
-            Text("自定义高亮")
-                .dsFont(15, .medium, role: .body)
-                .foregroundStyle(STVTheme.text)
-                .lineLimit(1)
-                .fixedSize()
+    /// 一行色块：预设色 + 自定义色 + 「＋」添加 + 彩虹圈取色器；切换后全站即时生效。
+    private var accentPicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Hairline()
+
+            HStack(spacing: 6) {
+                Text("强调色")
+                    .dsFont(14, .medium, role: .body)
+                    .foregroundStyle(STVTheme.text)
+                Spacer(minLength: 0)
+                if !accent.isDefault {
+                    Button {
+                        DS.tick()
+                        withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.reset() }
+                    } label: {
+                        Text("恢复默认")
+                            .dsFont(12, .medium, relativeTo: .caption, role: .body)
+                            .foregroundStyle(STVTheme.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("profile.accent.reset")
+                }
+                Text(accent.title)
+                    .dsFont(12, relativeTo: .caption, role: .body)
+                    .foregroundStyle(STVTheme.tertiary)
+                    .lineLimit(1)
+            }
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 9) {
@@ -468,54 +482,12 @@ private struct ProfileAppearanceSection: View {
                     addAccentButton
                     rainbowAccentPicker
                 }
-                .padding(.vertical, 7)
+                .padding(.vertical, 3)
                 .padding(.horizontal, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(accent.title)
-                .dsFont(12, .semibold, relativeTo: .caption, role: .body)
-                .foregroundStyle(accentTextColor)
-                .lineLimit(1)
-                .fixedSize()
-
-            // 轻量恢复默认：只占一个 44pt 热区的图标，不单起一行、不做大块按钮。
-            Button {
-                DS.tick()
-                withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.reset() }
-            } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.stv(13, weight: .semibold))
-                    .foregroundStyle(accent.isDefault ? STVTheme.tertiary.opacity(0.45) : STVTheme.accent)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(accent.isDefault)
-            .accessibilityLabel("恢复默认高亮色")
-            .accessibilityIdentifier("profile.accent.reset")
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 6)
-        .frame(minHeight: 52)
-    }
-
-    /// 当前色名用它自己的高亮色显示：浅色下过亮（荧光绿这类）压暗一档，深色下过暗提亮一档，保证可读。
-    private var accentTextColor: Color {
-        let style: UIUserInterfaceStyle = (scheme == ColorScheme.dark) ? UIUserInterfaceStyle.dark : UIUserInterfaceStyle.light
-        let resolved = UIColor(accent.displayColor).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        guard resolved.getRed(&r, green: &g, blue: &b, alpha: &a) else { return STVTheme.secondary }
-        let luma = 0.299 * r + 0.587 * g + 0.114 * b
-        if style == .light, luma > 0.55 {
-            return Color(red: Double(r) * 0.62, green: Double(g) * 0.62, blue: Double(b) * 0.62)
-        }
-        if style == .dark, luma < 0.32 {
-            return Color(red: min(1, Double(r) * 1.5 + 0.10),
-                         green: min(1, Double(g) * 1.5 + 0.10),
-                         blue: min(1, Double(b) * 1.5 + 0.10))
-        }
-        return accent.displayColor
+        .padding(.top, 2)
     }
 
     /// 色块本体（预设与自定义共用同一套尺寸 / 描边 / 选中对勾）。
@@ -578,71 +550,55 @@ private struct ProfileAppearanceSection: View {
 
     /// 「＋」添加入口：虚线圆，选色后立刻加入色块行并设为当前强调色。
     private var addAccentButton: some View {
-        Button {
-            DS.tick()
-            showAccentSheet = true
-        } label: {
-            ZStack {
-                Circle()
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.3, dash: [3.4, 3]))
-                    .foregroundStyle(STVTheme.tertiary)
-                Image(systemName: "plus")
-                    .font(.stv(12, weight: .semibold))
-                    .foregroundStyle(STVTheme.secondary)
-            }
+        ColorPicker("添加颜色", selection: accent.customColor, supportsOpacity: false)
+            .labelsHidden()
             .frame(width: 30, height: 30)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("添加颜色")
-        .accessibilityIdentifier("profile.accent.add")
+            .opacity(0.02)
+            .overlay {
+                ZStack {
+                    Circle()
+                        .strokeBorder(style: StrokeStyle(lineWidth: 1.3, dash: [3.4, 3]))
+                        .foregroundStyle(STVTheme.tertiary)
+                    Image(systemName: "plus")
+                        .font(.stv(12, weight: .semibold))
+                        .foregroundStyle(STVTheme.secondary)
+                }
+                .allowsHitTesting(false)
+            }
+            .accessibilityIdentifier("profile.accent.add")
     }
 
     /// 彩虹圈取色器：外圈渐变环 + 中心当前色，点击打开系统取色器。
     private var rainbowAccentPicker: some View {
-        Button {
-            DS.tick()
-            showAccentSheet = true
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(accent.displayColor)
-                    .frame(width: 21, height: 21)
-                    .overlay { Circle().strokeBorder(Color.black.opacity(0.55), lineWidth: 1.4) }
-                Circle()
-                    .strokeBorder(
-                        AngularGradient(
-                            colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
-                                     .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
-                            center: .center
-                        ),
-                        lineWidth: 2.6
-                    )
-                    .frame(width: 30, height: 30)
-            }
-            .frame(width: 30, height: 30)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
+        ZStack {
+            Circle()
+                .fill(accent.displayColor)
+                .frame(width: 21, height: 21)
+                .overlay { Circle().strokeBorder(Color.black.opacity(0.55), lineWidth: 1.4) }
+            Circle()
+                .strokeBorder(
+                    AngularGradient(
+                        colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
+                                 .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
+                        center: .center
+                    ),
+                    lineWidth: 2.6
+                )
+                .frame(width: 30, height: 30)
+            ColorPicker("自定义取色", selection: accent.customColor, supportsOpacity: false)
+                .labelsHidden()
+                .frame(width: 30, height: 30)
+                .opacity(0.02)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("自定义取色")
+        .frame(width: 30, height: 30)
         .accessibilityIdentifier("profile.accent.picker")
     }
 
     /// 色块上的对勾颜色：按底色亮度选黑 / 白，保证对比度。
     private func onColor(for fill: Color) -> Color {
-        // 用 switch 显式映射：ColorScheme 与 UIUserInterfaceStyle 都有 .dark / .light，
-        // 写成三元表达式时编译器会把结果推断成 ColorScheme，构造 UITraitCollection 就会报类型不匹配。
-        let style: UIUserInterfaceStyle
-        switch scheme {
-        case .dark:
-            style = .dark
-        case .light:
-            style = .light
-        @unknown default:
-            style = .light
-        }
+        // 显式用 ColorScheme 比较、显式给 UIUserInterfaceStyle 分支类型，
+        // 避免 .dark / .light 在两个枚举里同名导致类型推断落到 ColorScheme。
+        let style: UIUserInterfaceStyle = (scheme == ColorScheme.dark) ? UIUserInterfaceStyle.dark : UIUserInterfaceStyle.light
         let resolved = UIColor(fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard resolved.getRed(&r, green: &g, blue: &b, alpha: &a) else { return .white }
@@ -752,8 +708,6 @@ private struct ProfileAppearanceSection: View {
 }
 
 private struct ProfileLinks: View {
-    /// 强调色 / 全局字号变化时由根视图驱动本页重算颜色，不重建视图树（不会回顶）。
-    var themeTick: Int = 0
     var refreshTick: Int = 0
     @ObservedObject private var gate = SourceGate.shared
     /// Counts of stores that load from disk: read after the first frame instead of while 我的 is being built.
@@ -761,7 +715,6 @@ private struct ProfileLinks: View {
     private struct Counts: Equatable { var music: String?; var downloads: String?; var plugins: String? }
 
     var body: some View {
-        let _ = themeTick
         VStack(alignment: .leading, spacing: 18) {
             // 资源管理：下载管理 → 片源管理 → 音乐与音源管理 → 插件
             DSSection("资源管理", separatorInset: 58) {

@@ -113,15 +113,6 @@ extension EnvironmentValues {
 /// Obsidian Doodle and Liquid Glass surface modes so switching glass never strips the Doodle brand identity.
 /// Screens that must stay dark (player, image viewer, manga reader) scope `.stvLocalColorScheme(.dark)` to their
 /// own subtree + leaf hosting controller, so underlying NavigationStack pages stay in the user's light/dark theme.
-/// 顶栏 / 悬浮层用的系统安全区尺寸：页面内容忽略安全区时，SwiftUI 不再帮控件让位，得自己取。
-enum STVSafeArea {
-    static var top: CGFloat {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap(\.windows).first(where: { $0.isKeyWindow }) ?? scenes.first?.windows.first
-        return max(window?.safeAreaInsets.top ?? 0, 20)
-    }
-}
-
 enum STVTheme {
     static var isLiquidGlass: Bool { AppThemeStore.currentVisualTheme == .liquidGlass }
 

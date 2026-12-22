@@ -255,7 +255,7 @@ struct ActorRankRow: View {
                 }
             }
             Spacer(minLength: 4)
-            Text(actor.score).font(.stv(15, weight: .bold).monospacedDigit()).foregroundStyle(STVTheme.accentWarm)
+            Text(actor.score).font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(STVTheme.accentWarm)
         }
         .padding(.vertical, 12)
         .contentShape(Rectangle())
