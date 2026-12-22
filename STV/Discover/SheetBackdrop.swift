@@ -36,7 +36,13 @@ final class SheetBackdrop {
         self.blur = blur
         self.dim = dim
         self.dark = dark
-        if let window, hostWindow !== window { hostWindow = window }
+        // 探针偶尔拿不到 window（0 尺寸视图在 SwiftUI 里可能不参与布局）；
+        // 兜底取 key window，避免「开了背景但弹层还是老底色」这种假成功。
+        if let window, hostWindow !== window {
+            hostWindow = window
+        } else if hostWindow == nil {
+            hostWindow = Self.keyWindow()
+        }
         if enabled {
             startTicking()
         } else {
@@ -48,6 +54,13 @@ final class SheetBackdrop {
     }
 
     // MARK: 内部
+
+    private static func keyWindow() -> UIWindow? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }
+    }
 
     private func startTicking() {
         guard ticker == nil else { return }
@@ -184,8 +197,11 @@ struct SheetBackdropProbe: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ProbeView {
         let v = ProbeView()
-        v.isHidden = true
+        // 用 alpha 而不是 isHidden：hidden 的视图在 SwiftUI 里可能连 layout 都不跑，
+        // 探针就永远等不到 window；alpha≈0 仍参与布局、不参与绘制。
+        v.alpha = 0.01
         v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
         return v
     }
 

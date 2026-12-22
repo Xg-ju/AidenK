@@ -797,9 +797,10 @@ private struct LiquidSheetBackgroundModifier: ViewModifier {
     @ViewBuilder
     private func themed(_ content: Content) -> some View {
         if useCustomBackdrop {
-            content
-                .compatPresentationBackground(Color.clear)
-                .background { AppBackgroundLayer() }
+            // 这里只把系统给 sheet 的不透明底让出去，图本身由 `SheetBackdrop` 铺在
+            // presented VC 的最底层——唯一来源。若这里再叠一层 `AppBackgroundLayer`，
+            // 同一张图会被画两遍、压暗也叠两次（dim 0.18 实际变 ~0.33），弹层会发闷。
+            content.compatPresentationBackground(Color.clear)
         } else {
             content.compatPresentationBackground(STVTheme.sheet)
         }
