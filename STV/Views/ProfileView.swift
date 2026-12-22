@@ -28,16 +28,17 @@ struct ProfileView: View {
                     YMAnimatedWave(waves: 3, color: STVTheme.accent.opacity(0.75), lineWidth: 2.2, speed: 1.8, active: false)
                         .frame(width: 62, height: 8)
                 }
-                .padding(.horizontal, layout.tier == .compact ? 20 : layout.pagePadding)
+                // 标题和卡片用同一套水平边距：卡片左缘正好贴住「我的」标题左缘。
+                .padding(.horizontal, layout.pagePadding)
 
                 if layout.tier == .expanded {
                     // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
                     EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
                             ProfileAccountSection()
-                            PlatformAccountsCard()
-                            PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
                             ProfileLibrary(compactGrid: true)
+                            // 账号管理：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下方、「外观与主题」上方。
+                            AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                             ProfileLinks(refreshTick: refreshTick)
                             versionFooter
                         }
@@ -50,26 +51,29 @@ struct ProfileView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 12)
+                    // 卡片自带 16pt 内边距，这里补到 pagePadding，让左缘与标题对齐。
+                    .padding(.horizontal, layout.pagePadding - 16)
                     .frame(maxWidth: 1240)
                     .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
                         ProfileAccountSection()
-                        PlatformAccountsCard()
-                        PluginAccountsSection(message: $message, loginPluginID: $loginPluginID)
                         ProfileLibrary()
+                        AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                         ProfileAppearanceSection()
                         ProfileLinks(refreshTick: refreshTick)
                         updateSection
                         backupAndMaintenance
                         versionFooter
                     }
+                    .padding(.horizontal, layout.pagePadding - 16)
                     .frame(maxWidth: layout.tier == .medium ? 740 : .infinity)
                     .frame(maxWidth: .infinity)
                 }
             }
             .padding(.top, 8).padding(.bottom, 24)
+            // 切高亮色 / 换字体这类整树重建后，滚回原来的位置而不是弹回顶部。
+            .background(ScrollOffsetKeeper(key: "profile"))
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
@@ -206,9 +210,24 @@ struct ProfileView: View {
 
 // Every block observes only what it shows: playback progress, plugin installs or a profile refresh re-render one block.
 
+/// 「账号管理」：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下面、「外观与主题」上面。
+private struct AccountManagementCard: View {
+    @Binding var message: String?
+    @Binding var loginPluginID: String?
+
+    var body: some View {
+        DSSection("账号管理", separatorInset: 58) {
+            PlatformAccountsCard(rowStyle: true)
+            PluginAccountsSection(message: $message, loginPluginID: $loginPluginID, rowStyle: true)
+        }
+    }
+}
+
 private struct PluginAccountsSection: View {
     @Binding var message: String?
     @Binding var loginPluginID: String?
+    /// true = 只画「账号管理」卡里的一行（自带弹窗），不单独占一张卡。
+    var rowStyle = false
     @State private var showAllSheet = false
     @ObservedObject private var store = PluginStore.shared
     @ObservedObject private var accounts = PluginAccountManager.shared
@@ -218,8 +237,23 @@ private struct PluginAccountsSection: View {
         store.visiblePlugins.filter { $0.enabled && $0.manifest.allowsLogin && $0.manifest.type != .music }
     }
 
+    private var pluginSubtitle: String {
+        guard !loginPlugins.isEmpty else { return "暂无可登录的片源插件" }
+        let logged = loginPlugins.filter { accounts.profile(for: $0.id) != nil }.count
+        return logged > 0
+            ? "已登录 \(logged)/\(loginPlugins.count) 个，点此管理与同步"
+            : "可登录 \(loginPlugins.count) 个片源插件账号，同步观看进度与收藏"
+    }
+
     var body: some View {
-        if loginPlugins.count == 1, let plugin = loginPlugins.first {
+        if rowStyle {
+            Button { showAllSheet = true } label: {
+                DSRowLabel(title: "片源插件账号", icon: "person.2.circle", subtitle: pluginSubtitle, chevron: true).dsRow()
+            }
+            .buttonStyle(DSRowPress())
+            .sheet(isPresented: $showAllSheet) { pluginSheet }
+            .accessibilityIdentifier("profile.pluginAccounts")
+        } else if loginPlugins.count == 1, let plugin = loginPlugins.first {
             accountCard(plugin)
                 .padding(.horizontal, 16)
         } else if loginPlugins.count > 1 {
@@ -240,23 +274,33 @@ private struct PluginAccountsSection: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
-            .sheet(isPresented: $showAllSheet) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            ForEach(loginPlugins) { plugin in
-                                accountCard(plugin)
-                            }
+            .sheet(isPresented: $showAllSheet) { pluginSheet }
+        }
+    }
+
+    private var pluginSheet: some View {
+        NavigationStack {
+            ScrollView {
+                if loginPlugins.isEmpty {
+                    Text("装一个需要登录的片源插件后，这里可以管理它的账号。")
+                        .dsFont(13, relativeTo: .footnote, role: .body)
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 8)
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(loginPlugins) { plugin in
+                            accountCard(plugin)
                         }
-                        .padding(16)
-                    }
-                    .background(STVTheme.bg)
-                    .navigationTitle("片源插件账号")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) { Button("完成") { showAllSheet = false } }
                     }
                 }
+            }
+            .padding(16)
+            .background(STVTheme.bg)
+            .navigationTitle("片源插件账号")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("完成") { showAllSheet = false } }
             }
         }
     }
@@ -325,6 +369,7 @@ private struct PluginAccountsSection: View {
 private struct ProfileLibrary: View {
     var compactGrid = false
     @ObservedObject private var library = LibraryStore.shared
+    @ObservedObject private var profile = LocalProfileStore.shared
     @Environment(\.layoutMetrics) private var layout
     var body: some View {
         let watching = Array(library.continueWatching.prefix(10)), favorites = library.favorites
@@ -353,7 +398,9 @@ private struct ProfileLibrary: View {
             }
         }
         DSSection(separatorInset: 58) {
-            DSLinkRow("观看历史", route: Route.history, icon: "clock.arrow.circlepath", value: watching.isEmpty ? nil : "\(library.continueWatching.count)")
+            if profile.showHistoryGroup {
+                DSLinkRow("观看历史", route: Route.history, icon: "clock.arrow.circlepath", value: watching.isEmpty ? nil : "\(library.continueWatching.count)")
+            }
             DSLinkRow("剧星榜", route: Route.actorRank, icon: "star.circle")
             DSLinkRow("我的收藏", route: Route.favorites, icon: "heart", value: "\(favorites.count)")
         }
@@ -364,8 +411,14 @@ private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
     @ObservedObject private var accent = AppAccentStore.shared
+    @ObservedObject private var background = AppBackgroundStore.shared
+    @ObservedObject private var profile = LocalProfileStore.shared
     @State private var showBackground = false
     @State private var showFonts = false
+    @State private var showShowcase = false
+    @State private var showPicker = false
+    @State private var editingHex: String?
+    @State private var toast: String?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -389,17 +442,17 @@ private struct ProfileAppearanceSection: View {
                     label: \.title,
                     idPrefix: "profile.appearance"
                 )
-
-                accentPicker
             }
             .padding(14)
             .dsCard(20)
             .padding(.horizontal, 16)
 
-            // 与设置卡片同一个容器和行样式；自定义背景在上，自定义字体在下。
+            // 一张卡里按行排：自定义高亮 → 自定义背景 → 自定义字体 → 显示设置。
             DSSection(separatorInset: 58) {
+                accentRow
+
                 DSRow("自定义背景", icon: "photo.on.rectangle.angled",
-                      value: AppBackgroundStore.shared.enabled ? "已开启" : "未开启", chevron: true,
+                      value: background.enabled && background.hasImage ? "已开启" : "未开启", chevron: true,
                       action: {
                     DS.tick()
                     showBackground = true
@@ -437,76 +490,95 @@ private struct ProfileAppearanceSection: View {
                     }
                     .presentationDetents([.medium, .large])
                 }
+
+                DSRow("显示设置", icon: "eye",
+                      subtitle: "使用天数、生日与 MBTI、佩戴徽章行、观看历史分组",
+                      value: stringsSummary, chevron: true,
+                      action: {
+                    DS.tick()
+                    showShowcase = true
+                })
+                .accessibilityIdentifier("profile.showcase")
             }
         }
+        .sheet(isPresented: $showPicker, onDismiss: { editingHex = nil }) {
+            AccentPickerSheet(editingHex: editingHex)
+        }
+        .sheet(isPresented: $showShowcase) { ProfileShowcaseSheet() }
+        .dsToast($toast, icon: "info.circle.fill", bottom: 12)
     }
 
-    // MARK: 强调色
+    private var stringsSummary: String {
+        let on = profile.showFlagsEnabledCount
+        let total = LocalProfileStore.showFlagCount
+        return on == total ? "全部显示" : "\(on)/\(total) 显示"
+    }
 
-    /// 一行色块：预设色 + 自定义色 + 「＋」添加 + 彩虹圈取色器；切换后全站即时生效。
-    private var accentPicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Hairline()
+    // MARK: 自定义高亮（一行色点）
+
+    /// 一行色点：智能色 + 预设色 + 自定义色，彩虹圈固定在行末（不随色点滚走）。
+    /// 不显示颜色名称文字，选中状态全靠外圈描边 + 对勾；长按可编辑 / 删除 / 恢复默认。
+    private var accentRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("自定义高亮")
+                .dsFont(14, .medium, role: .body)
+                .foregroundStyle(STVTheme.textPrimary)
 
             HStack(spacing: 6) {
-                Text("强调色")
-                    .dsFont(14, .medium, role: .body)
-                    .foregroundStyle(STVTheme.text)
-                Spacer(minLength: 0)
-                if !accent.isDefault {
-                    Button {
-                        DS.tick()
-                        withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.reset() }
-                    } label: {
-                        Text("恢复默认")
-                            .dsFont(12, .medium, relativeTo: .caption, role: .body)
-                            .foregroundStyle(STVTheme.tertiary)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 0) {
+                            smartDot
+                            ForEach(AppAccentStore.presets) { preset in
+                                accentDot(preset)
+                            }
+                            ForEach(accent.customColors, id: \.self) { hex in
+                                customAccentDot(hex)
+                                    .id(hex)
+                            }
+                        }
+                        .padding(.vertical, 2)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("profile.accent.reset")
+                    .frame(height: 48)
+                    .onChange(of: accent.customColors) { colors in
+                        guard let last = colors.last else { return }
+                        // 等新色点渲染完再滚，否则滚不到新位置。
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
+                                proxy.scrollTo(last, anchor: .trailing)
+                            }
+                        }
+                    }
                 }
-                Text(accent.title)
-                    .dsFont(12, relativeTo: .caption, role: .body)
-                    .foregroundStyle(STVTheme.tertiary)
-                    .lineLimit(1)
-            }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 9) {
-                    ForEach(AppAccentStore.presets) { preset in
-                        accentDot(preset)
-                    }
-                    ForEach(accent.customColors, id: \.self) { hex in
-                        customAccentDot(hex)
-                    }
-                    addAccentButton
-                    rainbowAccentPicker
-                }
-                .padding(.vertical, 3)
-                .padding(.horizontal, 2)
+                rainbowButton
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.top, 2)
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .accessibilityIdentifier("profile.accent.row")
     }
 
-    /// 色块本体（预设与自定义共用同一套尺寸 / 描边 / 选中对勾）。
-    @ViewBuilder private func accentFace(fill: Color, on: Bool) -> some View {
-        ZStack {
-            Circle()
-                .fill(fill)
-                .overlay { Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8) }
-            if on {
-                Image(systemName: "checkmark")
-                    .font(.stv(11, weight: .heavy, role: .badge))
-                    .foregroundStyle(onColor(for: fill))
+    private var smartDot: some View {
+        Button {
+            DS.tick()
+            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.selectSmart() }
+        } label: {
+            dotFace(fill: AppAccentStore.smartFill, on: accent.isSmartSelected, symbol: "wand.and.stars")
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                restoreDefault()
+            } label: {
+                Label("恢复默认高亮", systemImage: "arrow.counterclockwise")
             }
+            .disabled(accent.isDefault)
         }
-        .frame(width: 30, height: 30)
-        .overlay {
-            if on { Circle().strokeBorder(STVTheme.text, lineWidth: 1.6).padding(-2) }
-        }
-        .contentShape(Circle())
+        .accessibilityLabel("智能高亮，跟随背景图")
+        .accessibilityAddTraits(accent.isSmartSelected ? .isSelected : [])
+        .accessibilityIdentifier("profile.accent.smart")
     }
 
     private func accentDot(_ preset: AppAccentStore.Preset) -> some View {
@@ -516,15 +588,23 @@ private struct ProfileAppearanceSection: View {
             DS.tick()
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.select(preset.id) }
         } label: {
-            accentFace(fill: fill, on: on)
+            dotFace(fill: fill, on: on)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                restoreDefault()
+            } label: {
+                Label("恢复默认高亮", systemImage: "arrow.counterclockwise")
+            }
+            .disabled(accent.isDefault)
+        }
         .accessibilityLabel(preset.title)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("profile.accent.\(preset.id)")
     }
 
-    /// 自定义色块：长按可删除（预设色不提供删除）。
+    /// 自定义色块：长按可编辑 / 删除（预设色不提供删除）。
     private func customAccentDot(_ hex: String) -> some View {
         let on = accent.isSelected(hex: hex)
         let fill = AppAccentStore.fill(forHex: hex)
@@ -532,72 +612,104 @@ private struct ProfileAppearanceSection: View {
             DS.tick()
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.selectCustom(hex) }
         } label: {
-            accentFace(fill: fill, on: on)
+            dotFace(fill: fill, on: on)
         }
         .buttonStyle(.plain)
         .contextMenu {
+            Button {
+                DS.tick()
+                editingHex = hex
+                showPicker = true
+            } label: {
+                Label("编辑颜色", systemImage: "pencil")
+            }
             Button(role: .destructive) {
                 DS.tick()
                 withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.deleteCustom(hex) }
             } label: {
                 Label("删除这个颜色", systemImage: "trash")
             }
+            Divider()
+            Button {
+                restoreDefault()
+            } label: {
+                Label("恢复默认高亮", systemImage: "arrow.counterclockwise")
+            }
+            .disabled(accent.isDefault)
         }
         .accessibilityLabel("自定义色 \(hex)")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("profile.accent.custom.\(hex)")
     }
 
-    /// 「＋」添加入口：虚线圆，选色后立刻加入色块行并设为当前强调色。
-    private var addAccentButton: some View {
-        ColorPicker("添加颜色", selection: accent.customColor, supportsOpacity: false)
-            .labelsHidden()
-            .frame(width: 30, height: 30)
-            .opacity(0.02)
-            .overlay {
-                ZStack {
-                    Circle()
-                        .strokeBorder(style: StrokeStyle(lineWidth: 1.3, dash: [3.4, 3]))
-                        .foregroundStyle(STVTheme.tertiary)
-                    Image(systemName: "plus")
-                        .font(.stv(12, weight: .semibold))
-                        .foregroundStyle(STVTheme.secondary)
-                }
-                .allowsHitTesting(false)
-            }
-            .accessibilityIdentifier("profile.accent.add")
-    }
-
-    /// 彩虹圈取色器：外圈渐变环 + 中心当前色，点击打开系统取色器。
-    private var rainbowAccentPicker: some View {
+    /// 色点本体：视觉直径 24pt，点击热区 44pt；选中加外圈描边 + 对勾。
+    private func dotFace(fill: Color, on: Bool, symbol: String? = nil) -> some View {
         ZStack {
             Circle()
-                .fill(accent.displayColor)
-                .frame(width: 21, height: 21)
-                .overlay { Circle().strokeBorder(Color.black.opacity(0.55), lineWidth: 1.4) }
-            Circle()
-                .strokeBorder(
-                    AngularGradient(
-                        colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
-                                 .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
-                        center: .center
-                    ),
-                    lineWidth: 2.6
-                )
-                .frame(width: 30, height: 30)
-            ColorPicker("自定义取色", selection: accent.customColor, supportsOpacity: false)
-                .labelsHidden()
-                .frame(width: 30, height: 30)
-                .opacity(0.02)
+                .fill(fill)
+                .overlay { Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8) }
+                .frame(width: 24, height: 24)
+            if let symbol, !on {
+                Image(systemName: symbol)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(onColor(for: fill).opacity(0.85))
+            }
+            if on {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(onColor(for: fill))
+            }
         }
-        .frame(width: 30, height: 30)
+        .frame(width: 44, height: 44)
+        .overlay {
+            if on {
+                Circle().strokeBorder(STVTheme.textPrimary, lineWidth: 1.6).frame(width: 31, height: 31)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// 彩虹圈取色：行末固定入口，达上限时给提示而不是没反应。
+    private var rainbowButton: some View {
+        Button {
+            DS.tick()
+            guard accent.canAddCustom else {
+                toast = "最多添加 \(AppAccentStore.maxCustomColors) 个自定义颜色，长按色点可删除"
+                return
+            }
+            editingHex = nil
+            showPicker = true
+        } label: {
+            ZStack {
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
+                                     .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
+                            center: .center
+                        ),
+                        lineWidth: 2.4
+                    )
+                    .frame(width: 24, height: 24)
+                Circle()
+                    .fill(accent.displayColor)
+                    .frame(width: 13, height: 13)
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("添加颜色")
         .accessibilityIdentifier("profile.accent.picker")
     }
 
-    /// 色块上的对勾颜色：按底色亮度选黑 / 白，保证对比度。
+    private func restoreDefault() {
+        DS.tick()
+        withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.reset() }
+    }
+
+    /// 色块上的对勾 / 图标颜色：按底色亮度选黑 / 白，保证对比度。
     private func onColor(for fill: Color) -> Color {
-        // 显式用 ColorScheme 比较、显式给 UIUserInterfaceStyle 分支类型，
-        // 避免 .dark / .light 在两个枚举里同名导致类型推断落到 ColorScheme。
         let style: UIUserInterfaceStyle = (scheme == ColorScheme.dark) ? UIUserInterfaceStyle.dark : UIUserInterfaceStyle.light
         let resolved = UIColor(fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0

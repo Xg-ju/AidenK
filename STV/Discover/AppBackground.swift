@@ -138,6 +138,8 @@ final class AppBackgroundStore: ObservableObject {
 
     private func refreshActive() {
         Self.isActive = enabled && hasImage
+        // 选了「智能高亮」时，背景换图要让高亮色跟着重算。
+        AppAccentStore.shared.refreshSmartIfSelected()
     }
 }
 

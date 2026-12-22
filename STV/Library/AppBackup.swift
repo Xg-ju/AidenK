@@ -330,6 +330,14 @@ enum AppBackup {
             var avatarCropScale: Double? = nil
             var avatarCropX: Double? = nil
             var avatarCropY: Double? = nil
+            /// 生日（yyyy-MM-dd）与 MBTI：都进备份，换机不丢。
+            var birthday: String? = nil
+            var mbti: String? = nil
+            /// 「我的」页显示开关：nil = 旧备份没有该字段，保持本机现值。
+            var showDays: Bool? = nil
+            var showTraits: Bool? = nil
+            var showBadgeRow: Bool? = nil
+            var showHistoryGroup: Bool? = nil
         }
         var profile: ProfileData? = nil
     }
@@ -1293,7 +1301,13 @@ enum AppBackup {
                 avatarSourceJPEG: LocalProfileStore.shared.avatarSourceBackupData,
                 avatarCropScale: Double(LocalProfileStore.shared.avatarCrop.scale),
                 avatarCropX: Double(LocalProfileStore.shared.avatarCrop.centerX),
-                avatarCropY: Double(LocalProfileStore.shared.avatarCrop.centerY)
+                avatarCropY: Double(LocalProfileStore.shared.avatarCrop.centerY),
+                birthday: LocalProfileStore.shared.birthdayText,
+                mbti: LocalProfileStore.shared.mbti,
+                showDays: LocalProfileStore.shared.showDays,
+                showTraits: LocalProfileStore.shared.showTraits,
+                showBadgeRow: LocalProfileStore.shared.showBadgeRow,
+                showHistoryGroup: LocalProfileStore.shared.showHistoryGroup
             )
         )
     }
@@ -1316,6 +1330,17 @@ enum AppBackup {
             if let frame = profile.avatarFrame.flatMap(AvatarFrame.init(rawValue:)) {
                 LocalProfileStore.shared.avatarFrame = frame
             }
+            // 生日 / MBTI / 显示开关：旧备份没有这些字段时保持本机现值。
+            if let birthday = profile.birthday {
+                LocalProfileStore.shared.birthdayText = LocalProfileStore.dayFormatter.date(from: birthday) == nil ? nil : birthday
+            }
+            if let mbti = profile.mbti {
+                LocalProfileStore.shared.mbti = LocalProfileStore.mbtiTypes.contains(mbti) ? mbti : nil
+            }
+            if let value = profile.showDays { LocalProfileStore.shared.showDays = value }
+            if let value = profile.showTraits { LocalProfileStore.shared.showTraits = value }
+            if let value = profile.showBadgeRow { LocalProfileStore.shared.showBadgeRow = value }
+            if let value = profile.showHistoryGroup { LocalProfileStore.shared.showHistoryGroup = value }
             // 源图 + 归一化参数重新渲染：还原后打开弹窗仍可改形状、调裁剪，而不是只剩一张裁好的小图。
             if let data = profile.avatarSourceJPEG, !data.isEmpty {
                 let crop = AvatarCropParams(

@@ -550,6 +550,8 @@ struct AvatarCropCanvas: View {
     var source: UIImage?
     var shape: AvatarShape
     @Binding var crop: AvatarCropParams
+    /// 预览里按真实合成逻辑叠一层头像框（和卡片 / 缩略图一致），不再只给一个「选中态」光圈。
+    var frame: AvatarFrame = .none
     var corner: CGFloat = 18
 
     @State private var dragOrigin: AvatarCropParams?
@@ -594,6 +596,12 @@ struct AvatarCropCanvas: View {
 
                 FixedMaskPath(kind: shape, rect: cropRect)
                     .stroke(STVTheme.accentPrimary, lineWidth: 1.6)
+
+                if frame != .none {
+                    AvatarFrameLayer(frame: frame, shape: shape, size: cropRect.width,
+                                     inset: (frame.overflow + frame.contentInset) * cropRect.width)
+                        .position(x: cropRect.midX, y: cropRect.midY)
+                }
             }
             .frame(width: size.width, height: size.height)
             .contentShape(ImageAreaShape(rect: imageRect))
@@ -737,6 +745,8 @@ struct AvatarEditorSheet: View {
     @State private var didLoad = false
     /// 打开弹窗时的裁剪参数基线：只用于判断「有没有真的改过」。
     @State private var baselineCrop: AvatarCropParams = .default
+    /// 长按缩放的重复定时器。
+    @State private var repeatTimer: Timer?
 
     private var screenHeight: CGFloat { layout.height > 320 ? layout.height : 844 }
     private var previewHeight: CGFloat { min(max(screenHeight * 0.32, 210), 330) }
@@ -757,7 +767,7 @@ struct AvatarEditorSheet: View {
     private func sheetContent(_ cropped: UIImage?) -> some View {
         VStack(spacing: 0) {
             header
-            AvatarCropCanvas(source: source, shape: shape, crop: $crop)
+            AvatarCropCanvas(source: source, shape: shape, crop: $crop, frame: frame)
                 .frame(height: previewHeight)
                 .overlay(alignment: .bottomTrailing) { cameraButton.padding(10) }
                 .padding(.horizontal, 16)
@@ -810,6 +820,7 @@ struct AvatarEditorSheet: View {
             }
         }
         .dsToast($toast, icon: "checkmark.circle.fill", bottom: 12)
+        .onDisappear { stopZoomRepeat() }
         .alert("无法读取这张图片", isPresented: Binding(get: { errorText != nil },
                                                   set: { if !$0 { errorText = nil } })) {
             Button("好", role: .cancel) {}
@@ -888,17 +899,14 @@ struct AvatarEditorSheet: View {
     // MARK: 缩放滑块
 
     private var zoomRow: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "minus.magnifyingglass")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(STVTheme.textTertiary)
+        HStack(spacing: 8) {
+            // 图片缩小 / 放大：点按一档，长按连续步进（热区 44pt）。
+            zoomStepButton("minus.magnifyingglass", zoomIn: false)
             Slider(value: scaleBinding, in: AvatarCropParams.minScale...AvatarCropParams.maxScale)
                 .tint(STVTheme.accentPrimary)
                 .disabled(source == nil)
                 .accessibilityLabel("裁剪框大小")
-            Image(systemName: "plus.magnifyingglass")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(STVTheme.textTertiary)
+            zoomStepButton("plus.magnifyingglass", zoomIn: true)
             Button {
                 resetCrop()
             } label: {
@@ -912,6 +920,49 @@ struct AvatarEditorSheet: View {
             .disabled(source == nil)
             .accessibilityLabel("重置居中与默认缩放")
         }
+    }
+
+    /// 缩放步进：点按走一档，长按连续走；`+` 放大图片（框变小），`−` 缩小图片（框变大）。
+    private func zoomStepButton(_ symbol: String, zoomIn: Bool) -> some View {
+        Button {
+            nudgeScale(zoomIn ? -1 : 1)
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(source == nil ? STVTheme.textTertiary : STVTheme.textSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(source == nil)
+        .onLongPressGesture(minimumDuration: 0.35, maximumDistance: 60, pressing: { pressing in
+            if pressing { startZoomRepeat(zoomIn: zoomIn) } else { stopZoomRepeat() }
+        }, perform: {})
+        .accessibilityLabel(zoomIn ? "放大图片" : "缩小图片")
+    }
+
+    private func startZoomRepeat(zoomIn: Bool) {
+        stopZoomRepeat()
+        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
+            Task { @MainActor in self.nudgeScale(zoomIn ? -1 : 1) }
+        }
+    }
+
+    private func stopZoomRepeat() {
+        repeatTimer?.invalidate()
+        repeatTimer = nil
+    }
+
+    private func nudgeScale(_ direction: Int) {
+        guard source != nil, direction != 0 else { return }
+        let step: CGFloat = 0.03
+        let next = min(max(crop.clampedScale + (direction > 0 ? step : -step),
+                           AvatarCropParams.minScale), AvatarCropParams.maxScale)
+        guard abs(next - crop.clampedScale) > 0.0001 else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        var value = crop
+        value.scale = next
+        crop = source.map { value.clamped(for: $0.size) } ?? value
     }
 
     private var scaleBinding: Binding<CGFloat> {

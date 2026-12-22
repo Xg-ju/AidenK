@@ -43,15 +43,21 @@ final class AppAccentStore: ObservableObject {
         Preset(id: "cyan", title: "青蓝",
                light: UIColor(red: 0.000, green: 0.478, blue: 0.600, alpha: 1),
                dark: UIColor(red: 0.365, green: 0.867, blue: 0.949, alpha: 1)),
-        Preset(id: "mint", title: "薄荷",
-               light: UIColor(red: 0.000, green: 0.510, blue: 0.361, alpha: 1),
-               dark: UIColor(red: 0.353, green: 0.882, blue: 0.671, alpha: 1)),
     ]
+
+    /// 自定义色块上限；预设 7 + 智能 1 + 自定义 4 = 合计 12 个色点。
+    static let maxCustomColors = 4
+    /// 色点行合计上限（预设 + 智能 + 自定义）。
+    static let maxDots = 12
+    /// 智能色点的 id：跟着自定义背景图取主色，没开背景时跟随系统蓝色。
+    static let smartID = "smart"
 
     /// 供 `STVTheme` 这类非隔离上下文同步读取的生效值；nil = 跟随主题默认。
     nonisolated(unsafe) static var activePair: (light: UIColor, dark: UIColor)?
     /// 强调色之上的前景色（按亮度自动选黑 / 白），nil = 用主题默认。
     nonisolated(unsafe) static var activeOnColor: UIColor?
+    /// 智能色点解析出的深 / 浅两档（选「智能」时生效）。
+    nonisolated(unsafe) static var smartPair: (light: UIColor, dark: UIColor)?
 
     @Published private(set) var selectedID: String
     @Published private(set) var customHex: String?
@@ -68,6 +74,7 @@ final class AppAccentStore: ObservableObject {
         // 旧版本只有单张自定义色，升级后补进列表，避免自选色「看起来丢了」。
         if let hex, !colors.contains(hex) { colors.append(hex) }
         self.customColors = colors
+        Self.refreshSmartPair()
         let pair = Self.resolve(id: saved, hex: hex)
         Self.activePair = pair
         Self.activeOnColor = Self.onColor(for: pair)
@@ -85,9 +92,21 @@ final class AppAccentStore: ObservableObject {
     }
 
     var title: String {
+        if selectedID == Self.smartID { return "智能" }
         if selectedID == "custom" { return "自定义色" }
         return Self.presets.first { $0.id == selectedID }?.title ?? "荧光绿"
     }
+
+    /// 还能不能再加一个自定义色（达到 4 个就提示，不再新增）。
+    var canAddCustom: Bool { customColors.count < Self.maxCustomColors }
+
+    /// 智能色点当前的展示色。
+    static var smartFill: Color {
+        guard let pair = smartPair else { return Color(UIColor.systemBlue) }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? pair.dark : pair.light })
+    }
+
+    var isSmartSelected: Bool { selectedID == Self.smartID }
 
     /// 预设色块的填充色。
     static func fill(for preset: Preset) -> Color {
@@ -121,12 +140,15 @@ final class AppAccentStore: ObservableObject {
     // MARK: 变更
 
     func select(_ id: String) {
-        guard Self.presets.contains(where: { $0.id == id }) else { return }
+        guard id == Self.smartID || Self.presets.contains(where: { $0.id == id }) else { return }
         if selectedID == id, id != "custom" { return }
         selectedID = id
         UserDefaults.standard.set(id, forKey: Self.selectedKey)
         Self.applyFromStores()
     }
+
+    /// 选中智能色点（跟随背景图主色）。
+    func selectSmart() { select(Self.smartID) }
 
     /// 选中某个自定义色块。
     func selectCustom(_ hex: String) {
@@ -144,13 +166,57 @@ final class AppAccentStore: ObservableObject {
         Self.applyFromStores()
     }
 
-    /// 新增一个颜色色块并立即选中（「＋」与彩虹圈取色器都走这里）。
-    func setCustom(_ color: Color) {
-        guard let hex = Self.hex(UIColor(color)) else { return }
-        if !customColors.contains(where: { $0.uppercased() == hex.uppercased() }) {
-            customColors.append(hex)
-            UserDefaults.standard.set(customColors, forKey: Self.colorsKey)
+    /// 添加结果：新加 / 已有（直接选中）/ 达到上限 / 非法色值。
+    enum AddResult: Equatable { case added, selectedExisting, limit, invalid }
+
+    /// 彩虹圈取色与 hex 输入都走这里：必须落盘成色块，不能只停在临时 @State。
+    @discardableResult
+    func addCustom(hex raw: String) -> AddResult {
+        guard let hex = Self.normalizedHex(raw), Self.color(fromHex: hex) != nil else { return .invalid }
+        if customColors.contains(where: { $0.uppercased() == hex.uppercased() }) {
+            selectCustom(hex)
+            return .selectedExisting
         }
+        guard canAddCustom else { return .limit }
+        appendCustom(hex)
+        return .added
+    }
+
+    /// 系统取色器（ColorPicker）回调：转成 hex 后走同一条添加路径。
+    func setCustom(_ color: Color) {
+        if case .invalid = addCustom(hex: Self.hex(UIColor(color)) ?? "") {
+            // 取不到十六进制时不改状态，避免把非法值写进 UserDefaults。
+        }
+    }
+
+    /// 长按编辑某个自定义色：在原位置替换成新色，并保持选中。
+    @discardableResult
+    func replaceCustom(_ old: String, withHex raw: String) -> AddResult {
+        guard let hex = Self.normalizedHex(raw), Self.color(fromHex: hex) != nil else { return .invalid }
+        guard let index = customColors.firstIndex(where: { $0.uppercased() == old.uppercased() }) else {
+            return addCustom(hex: hex)
+        }
+        if customColors.contains(where: { $0.uppercased() == hex.uppercased() && $0.uppercased() != old.uppercased() }) {
+            selectCustom(hex)
+            return .selectedExisting
+        }
+        let wasSelected = isSelected(hex: old)
+        customColors[index] = hex
+        UserDefaults.standard.set(customColors, forKey: Self.colorsKey)
+        if wasSelected || customHex?.uppercased() == old.uppercased() {
+            customHex = hex
+            selectedID = "custom"
+            let d = UserDefaults.standard
+            d.set(hex, forKey: Self.customKey)
+            d.set("custom", forKey: Self.selectedKey)
+        }
+        Self.applyFromStores()
+        return .added
+    }
+
+    private func appendCustom(_ hex: String) {
+        customColors.append(hex)
+        UserDefaults.standard.set(customColors, forKey: Self.colorsKey)
         customHex = hex
         selectedID = "custom"
         let d = UserDefaults.standard
@@ -204,6 +270,7 @@ final class AppAccentStore: ObservableObject {
 
     private static func applyFromStores() {
         let store = shared
+        if store.selectedID == smartID { refreshSmartPair() }
         let pair = resolve(id: store.selectedID, hex: store.customHex)
         activePair = pair
         activeOnColor = onColor(for: pair)
@@ -214,6 +281,9 @@ final class AppAccentStore: ObservableObject {
     }
 
     static func resolve(id: String, hex: String?) -> (light: UIColor, dark: UIColor)? {
+        if id == smartID {
+            return smartPair ?? (light: UIColor.systemBlue, dark: UIColor.systemTeal)
+        }
         if id == "custom", let hex, let base = color(fromHex: hex) {
             return (light: base, dark: lighten(base))
         }
@@ -249,13 +319,72 @@ final class AppAccentStore: ObservableObject {
     }
 
     static func color(fromHex hex: String) -> UIColor? {
-        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        if s.hasPrefix("#") { s.removeFirst() }
-        guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
+        guard let s = strippedHex(hex), s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
         return UIColor(red: CGFloat((v >> 16) & 0xFF) / 255,
                        green: CGFloat((v >> 8) & 0xFF) / 255,
                        blue: CGFloat(v & 0xFF) / 255,
                        alpha: 1)
+    }
+
+    /// 归一化十六进制：兼容大小写、有无 #、3 位自动补 6 位，统一输出 `#RRGGBB`。
+    static func normalizedHex(_ raw: String) -> String? {
+        guard var s = strippedHex(raw) else { return nil }
+        if s.count == 3 { s = String(s.map { "\($0)\($0)" }) }
+        guard s.count == 6, UInt32(s, radix: 16) != nil else { return nil }
+        return "#" + s.uppercased()
+    }
+
+    private static func strippedHex(_ raw: String) -> String? {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard !s.isEmpty, s.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return s
+    }
+
+    /// 选了智能色时，背景换图后重算一次。
+    func refreshSmartIfSelected() {
+        guard selectedID == Self.smartID else { return }
+        Self.applyFromStores()
+    }
+
+    /// 重新读取自定义背景图并算出智能色（背景换图 / 启停时调用）。
+    static func refreshSmartPair() {
+        let bg = AppBackgroundStore.shared
+        guard let light = bg.lightImage ?? bg.darkImage else {
+            smartPair = nil
+            return
+        }
+        let dark = bg.darkImage ?? bg.lightImage
+        let baseLight = averageColor(of: light) ?? UIColor.systemBlue
+        let baseDark = dark.flatMap { averageColor(of: $0) } ?? baseLight
+        smartPair = (light: readable(baseLight, onLight: true), dark: readable(baseDark, onLight: false))
+    }
+
+    /// 平均色太浅 / 太深时收一收，保证当作高亮色时文字和描边都看得见。
+    private static func readable(_ c: UIColor, onLight: Bool) -> UIColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard c.getRed(&r, green: &g, blue: &b, alpha: &a) else { return c }
+        let luma = 0.299 * r + 0.587 * g + 0.114 * b
+        if onLight, luma > 0.72 {
+            let k: CGFloat = 0.72
+            return UIColor(red: r * k, green: g * k, blue: b * k, alpha: 1)
+        }
+        if !onLight, luma < 0.30 { return lighten(c) }
+        return c
+    }
+
+    /// 1×1 重绘取平均色：比 CoreImage 便宜，也不依赖滤镜可用性。
+    static func averageColor(of image: UIImage) -> UIColor? {
+        guard let cg = image.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8,
+                                  bytesPerRow: 4, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return UIColor(red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255,
+                       blue: CGFloat(pixel[2]) / 255, alpha: 1)
     }
 }
 
