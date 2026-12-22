@@ -153,15 +153,12 @@ struct AppBackgroundLayer: View {
     }
 
     var body: some View {
-        // 不再用 GeometryReader 取尺寸：它一旦拿到 0 尺寸（重建瞬间、被 flex 布局压缩时），
-        // 图片就被 frame 成 0×0，整屏变成纯黑，看起来像「背景没生效」。
-        // 这里用无限 frame 让图片自己吃满父级，尺寸由布局给，背景不反过来影响任何页面尺寸。
-        Group {
+        GeometryReader { geo in
             if store.enabled, let image = store.resolvedImage(for: scheme) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
                     .blur(radius: store.blur)
                     .overlay(scrim)
