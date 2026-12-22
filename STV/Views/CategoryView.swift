@@ -6,8 +6,6 @@ import SwiftUI
 /// strip once it scrolls away; 「展开」 springs back to the full panel.
 struct CategoryView: View {
     enum Mode: String, CaseIterable { case rank = "榜单", filter = "筛选找片" }
-    /// 顶部主导航胶囊占用的高度：页面标题与筛选条据此从胶囊下方开始。
-    @Environment(\.topNavInset) private var topNavInset
     @ObservedObject private var pluginStore = PluginStore.shared
     @State private var mode: Mode = {
         #if DEBUG
@@ -143,8 +141,7 @@ struct CategoryView: View {
                             .buttonStyle(GlassPress())
                             .accessibilityLabel("搜索")
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, topNavInset > 0 ? topNavInset + 8 : 8)
+                    .padding(.horizontal, 20).padding(.top, 8)
                     .id("category.top")
                     Group {
                         if mode == .rank { rankContent } else { filterContent }
@@ -166,7 +163,6 @@ struct CategoryView: View {
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
-                .padding(.top, topNavInset)
                 .animation(DS.panel, value: collapsed)
             }
         }

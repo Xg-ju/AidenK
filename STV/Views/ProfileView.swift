@@ -12,8 +12,6 @@ struct ProfileView: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var updater = AppUpdater.shared
     @Environment(\.layoutMetrics) private var layout
-    /// 顶部主导航胶囊占用的高度：标题从胶囊下方开始，页面背景仍铺到安全区。
-    @Environment(\.topNavInset) private var topNavInset
 
     var body: some View {
         ScrollView {
@@ -33,7 +31,8 @@ struct ProfileView: View {
                 .padding(.horizontal, layout.tier == .compact ? 20 : layout.pagePadding)
 
                 if layout.tier == .expanded {
-                    HStack(alignment: .top, spacing: 20) {
+                    // 两栏严格等宽：宽度由布局给，不由内容 ideal 宽决定（右栏内容不再挤窄左栏）。
+                    EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
                             ProfileAccountSection()
                             PlatformAccountsCard()
@@ -70,7 +69,7 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.top, topNavInset > 0 ? topNavInset + 8 : 8).padding(.bottom, 24)
+            .padding(.top, 8).padding(.bottom, 24)
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
@@ -460,7 +459,11 @@ private struct ProfileAppearanceSection: View {
                     .foregroundStyle(STVTheme.tertiary)
             }
 
-            HStack(spacing: 6) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 30, maximum: 34), spacing: 6, alignment: .leading)],
+                alignment: .leading,
+                spacing: 6
+            ) {
                 ForEach(AppAccentStore.presets) { preset in
                     accentDot(preset)
                 }

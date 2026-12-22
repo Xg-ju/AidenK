@@ -69,9 +69,6 @@ struct NovelHomeView: View {
     @ObservedObject private var pluginStore = PluginStore.shared
 
     @Environment(\.layoutMetrics) private var layout
-    /// 顶部主导航胶囊占用的高度：书架从胶囊下方开始（嵌入到别的页面时不吃这个偏移）。
-    @Environment(\.topNavInset) private var topNavInset
-    private var topInset: CGFloat { embedded ? 0 : topNavInset }
     private var cols: [GridItem] { layout.posterGridItems(spacing: 12, alignment: .top) }
 
     private func filtered(_ shelf: [NovelBook]) -> [NovelBook] {
@@ -92,7 +89,7 @@ struct NovelHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let b = shelf.first(where: { store.fraction($0) != nil }) ?? shelf.first {
-                    continueHero(b).padding(.top, topInset + 8).transition(.opacity)
+                    continueHero(b).padding(.top, 8).transition(.opacity)
                 }
                 quickStrip.padding(.top, 18)
                 shelfHeader.padding(.top, 18)
