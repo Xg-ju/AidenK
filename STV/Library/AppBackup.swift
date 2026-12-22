@@ -317,12 +317,19 @@ enum AppBackup {
         var configTombstones: [String: [String: Int64]]? = nil
         /// 成就徽章：解锁记录、连续天数、佩戴选择与行为标记。
         var achievements: AchievementArchive? = nil
-        /// 本机账号的展示信息：昵称、个性签名、头像形状与头像框（头像图片本身不进备份）。
+        /// 本机账号的展示信息：昵称、个性签名、头像形状与头像框，
+        /// 以及头像源图 + 归一化裁剪参数（还原后可继续无损改形状，不必重选图）。
         struct ProfileData: Codable {
             var nickname: String? = nil
             var signature: String? = nil
             var avatarShape: String? = nil
             var avatarFrame: String? = nil
+            /// 压缩后的头像源图（JPEG，Codable 以 base64 落盘）。
+            var avatarSourceJPEG: Data? = nil
+            /// 归一化裁剪参数：框边长 / 图片短边、框中心 / 图片宽高。
+            var avatarCropScale: Double? = nil
+            var avatarCropX: Double? = nil
+            var avatarCropY: Double? = nil
         }
         var profile: ProfileData? = nil
     }
@@ -1282,7 +1289,11 @@ enum AppBackup {
                 nickname: LocalProfileStore.shared.nickname,
                 signature: LocalProfileStore.shared.signature,
                 avatarShape: LocalProfileStore.shared.avatarShape.rawValue,
-                avatarFrame: LocalProfileStore.shared.avatarFrame.rawValue
+                avatarFrame: LocalProfileStore.shared.avatarFrame.rawValue,
+                avatarSourceJPEG: LocalProfileStore.shared.avatarSourceBackupData,
+                avatarCropScale: Double(LocalProfileStore.shared.avatarCrop.scale),
+                avatarCropX: Double(LocalProfileStore.shared.avatarCrop.centerX),
+                avatarCropY: Double(LocalProfileStore.shared.avatarCrop.centerY)
             )
         )
     }
@@ -1295,7 +1306,7 @@ enum AppBackup {
         if let archive = portable.achievements {
             AchievementCenter.shared.importArchive(archive)
         }
-        // 0b. 本机账号展示信息（昵称 / 个性签名 / 头像形状 / 头像框）
+        // 0b. 本机账号展示信息（昵称 / 个性签名 / 头像形状 / 头像框 / 头像源图与裁剪参数）
         if let profile = portable.profile {
             if let name = profile.nickname, !name.isEmpty { LocalProfileStore.shared.rename(name) }
             if let sig = profile.signature { LocalProfileStore.shared.setSignature(sig) }
@@ -1304,6 +1315,20 @@ enum AppBackup {
             }
             if let frame = profile.avatarFrame.flatMap(AvatarFrame.init(rawValue:)) {
                 LocalProfileStore.shared.avatarFrame = frame
+            }
+            // 源图 + 归一化参数重新渲染：还原后打开弹窗仍可改形状、调裁剪，而不是只剩一张裁好的小图。
+            if let data = profile.avatarSourceJPEG, !data.isEmpty {
+                let crop = AvatarCropParams(
+                    scale: CGFloat(profile.avatarCropScale ?? Double(AvatarCropParams.defaultScale)),
+                    centerX: CGFloat(profile.avatarCropX ?? 0.5),
+                    centerY: CGFloat(profile.avatarCropY ?? 0.5)
+                )
+                LocalProfileStore.shared.restoreAvatar(
+                    sourceData: data,
+                    crop: crop,
+                    shape: LocalProfileStore.shared.avatarShape,
+                    frame: LocalProfileStore.shared.avatarFrame
+                )
             }
         }
 

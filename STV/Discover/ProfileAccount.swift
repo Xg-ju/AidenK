@@ -2,8 +2,9 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// 本机账号：头像和昵称只存在这台设备（Application Support/STVAvatar.jpg + UserDefaults），
-/// 不进备份、不上云。「账号状态」展示的是各接入平台在内核里的真实登录状态。
+/// 本机账号：昵称、头像源图、归一化裁剪参数与成品图只存在这台设备
+/// （Application Support/Avatars + UserDefaults）。头像源图与参数按需进 .idjbackup，不上云。
+/// 「账号状态」展示的是各接入平台在内核里的真实登录状态。
 final class LocalProfileStore: ObservableObject {
     static let shared = LocalProfileStore()
 
@@ -21,11 +22,14 @@ final class LocalProfileStore: ObservableObject {
     @Published var nickname: String {
         didSet { UserDefaults.standard.set(nickname, forKey: Self.nicknameKey) }
     }
+    /// 主头像：源图 + 归一化裁剪参数重新导出的 512 透明 PNG，不在预览截图上放大。
     @Published private(set) var avatar: UIImage?
-    /// 头像源图与上次的缩放/偏移：再次打开编辑弹窗时直接接着调，不用重选图。
+    /// 小尺寸缩略图缓存：账号卡片 / 侧栏 / 列表优先用它，避免大图反复解码。
+    @Published private(set) var avatarThumb: UIImage?
+    /// 编辑源图（压缩后的原图）：再次打开弹窗时基于它无损继续调整。
     @Published private(set) var avatarSource: UIImage?
-    @Published private(set) var avatarScale: CGFloat
-    @Published private(set) var avatarOffset: CGSize
+    /// 归一化裁剪参数：框边长 / 图片短边、框中心 / 图片宽高，改形状再导出不会发糊。
+    @Published private(set) var avatarCrop: AvatarCropParams
 
     /// 头像形状（@AppStorage("avatarShape") 同一份 key）。旧版本已删除的形状回落到圆形。
     @Published var avatarShape: AvatarShape {
@@ -56,9 +60,15 @@ final class LocalProfileStore: ObservableObject {
     }
 
     static let frameKey = "stv.profile.avatarFrame"
-    private static let scaleKey = "stv.profile.avatarScale"
-    private static let offsetXKey = "stv.profile.avatarOffsetX"
-    private static let offsetYKey = "stv.profile.avatarOffsetY"
+    private static let cropScaleKey = "stv.profile.avatarCropScale"
+    private static let cropXKey = "stv.profile.avatarCropX"
+    private static let cropYKey = "stv.profile.avatarCropY"
+    /// 旧版「正方形视口 + 缩放/偏移」遗留 key，只在首次迁移时读取，之后清掉。
+    private static let legacyScaleKey = "stv.profile.avatarScale"
+    private static let legacyOffsetXKey = "stv.profile.avatarOffsetX"
+    private static let legacyOffsetYKey = "stv.profile.avatarOffsetY"
+    private static let avatarFileKey = "stv.profile.avatarFile"
+    private static let avatarThumbFileKey = "stv.profile.avatarThumbFile"
     private static let tagsKey = "stv.profile.tags"
     static let maxTags = 8
     /// 个性签名长度上限（30～50 字之间取 40）。
@@ -68,11 +78,15 @@ final class LocalProfileStore: ObservableObject {
     private static var directoryURL: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
     }
-    /// 展示用头像：已按形状裁好的透明 PNG。
-    private static var fileURL: URL? { directoryURL?.appendingPathComponent("STVAvatar.png") }
-    private static var legacyURL: URL? { directoryURL?.appendingPathComponent("STVAvatar.jpg") }
-    /// 编辑用源图：保留原图，重开弹窗继续调缩放/偏移。
+    /// 头像目录：文件名带时间戳（Avatar-<毫秒>.png / -thumb.png），每次保存都是新文件，不会命中旧图缓存。
+    private static var avatarDirectory: URL? {
+        directoryURL?.appendingPathComponent("Avatars", isDirectory: true)
+    }
+    /// 编辑源图（压缩后原图），沿用旧文件名，老用户的源图可以继续编辑。
     private static var sourceURL: URL? { directoryURL?.appendingPathComponent("STVAvatarSource.jpg") }
+    /// 旧版成品图（裁好的透明 PNG / JPG）：只用于首次迁移。
+    private static var legacyAvatarURL: URL? { directoryURL?.appendingPathComponent("STVAvatar.png") }
+    private static var legacyAvatarJPEGURL: URL? { directoryURL?.appendingPathComponent("STVAvatar.jpg") }
 
     private init() {
         nickname = UserDefaults.standard.string(forKey: Self.nicknameKey) ?? "我"
@@ -80,12 +94,20 @@ final class LocalProfileStore: ObservableObject {
         let shape = AvatarShape.sanitized(UserDefaults.standard.string(forKey: Self.shapeKey))
         avatarShape = shape
         avatarFrame = AvatarFrame.sanitized(UserDefaults.standard.string(forKey: Self.frameKey), shape: shape)
-        let savedScale = UserDefaults.standard.object(forKey: Self.scaleKey) as? Double ?? 1
-        avatarScale = CGFloat(min(max(savedScale, 1), 4))
-        avatarOffset = CGSize(
-            width: UserDefaults.standard.object(forKey: Self.offsetXKey) as? Double ?? 0,
-            height: UserDefaults.standard.object(forKey: Self.offsetYKey) as? Double ?? 0
-        )
+        let defaults = UserDefaults.standard
+        if let scale = defaults.object(forKey: Self.cropScaleKey) as? Double {
+            avatarCrop = AvatarCropParams(
+                scale: CGFloat(scale),
+                centerX: CGFloat(defaults.object(forKey: Self.cropXKey) as? Double ?? 0.5),
+                centerY: CGFloat(defaults.object(forKey: Self.cropYKey) as? Double ?? 0.5)
+            )
+        } else if let oldScale = defaults.object(forKey: Self.legacyScaleKey) as? Double, oldScale > 0.5 {
+            // 旧版是「正方形视口里把图放大 1..4 倍」，换算成新裁剪框约为短边的 1/scale；
+            // 旧偏移没法精确对应新坐标系，先居中，源图仍在，用户重开弹窗可以继续调。
+            avatarCrop = AvatarCropParams(scale: CGFloat(1 / oldScale))
+        } else {
+            avatarCrop = .default
+        }
         tags = (UserDefaults.standard.array(forKey: Self.tagsKey) as? [String]) ?? []
         if let saved = UserDefaults.standard.object(forKey: Self.firstLaunchKey) as? Date {
             firstLaunch = saved
@@ -93,13 +115,24 @@ final class LocalProfileStore: ObservableObject {
             firstLaunch = Date()
             UserDefaults.standard.set(firstLaunch, forKey: Self.firstLaunchKey)
         }
-        if let url = Self.fileURL, let data = try? Data(contentsOf: url) {
+        let avatarDir = Self.avatarDirectory
+        if let name = defaults.string(forKey: Self.avatarFileKey),
+           let dir = avatarDir,
+           let data = try? Data(contentsOf: dir.appendingPathComponent(name)) {
             avatar = UIImage(data: data)
-        } else if let url = Self.legacyURL, let data = try? Data(contentsOf: url) {
+        } else if let url = Self.legacyAvatarURL, let data = try? Data(contentsOf: url) {
+            avatar = UIImage(data: data)
+        } else if let url = Self.legacyAvatarJPEGURL, let data = try? Data(contentsOf: url) {
             avatar = UIImage(data: data)
         }
-        if let url = Self.sourceURL, let data = try? Data(contentsOf: url) {
-            avatarSource = UIImage(data: data)
+        if let name = defaults.string(forKey: Self.avatarThumbFileKey),
+           let dir = avatarDir,
+           let data = try? Data(contentsOf: dir.appendingPathComponent(name)) {
+            avatarThumb = UIImage(data: data)
+        }
+        if let url = Self.sourceURL, let data = try? Data(contentsOf: url),
+           let image = AvatarImagePipeline.preparedSource(from: data) {
+            avatarSource = image
         }
     }
 
@@ -149,58 +182,131 @@ final class LocalProfileStore: ObservableObject {
         UserDefaults.standard.set(tags, forKey: Self.tagsKey)
     }
 
-    func setAvatar(_ image: UIImage) {
-        avatar = image
-        AchievementCenter.shared.note("identity.avatar")
-        guard let url = Self.fileURL else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // 透明 PNG：形状外的像素保持透明，小头像不会出现黑边/黑三角。
-        if let data = image.pngData() {
-            try? data.write(to: url, options: .atomic)
-        }
-        if let legacy = Self.legacyURL { try? FileManager.default.removeItem(at: legacy) }
-    }
+    // MARK: 头像
 
-    /// 保存一次完整的头像编辑结果：源图、裁剪 PNG、缩放/偏移、形状与头像框。
-    func commitAvatar(source: UIImage, croppedPNG: Data?, scale: CGFloat, offset: CGSize,
-                      shape: AvatarShape, frame: AvatarFrame) {
-        avatarScale = min(max(scale, 1), 4)
-        avatarOffset = offset
-        UserDefaults.standard.set(Double(avatarScale), forKey: Self.scaleKey)
-        UserDefaults.standard.set(Double(offset.width), forKey: Self.offsetXKey)
-        UserDefaults.standard.set(Double(offset.height), forKey: Self.offsetYKey)
+    /// 保存一次完整的头像编辑结果：源图 + 归一化裁剪参数 + 形状 + 头像框。
+    /// 展示用 512 透明 PNG 与 160 缩略图都用「源图重新渲染」，不是预览截图放大，二次改形状不会发糊。
+    func commitAvatar(source: UIImage, crop: AvatarCropParams, shape: AvatarShape, frame: AvatarFrame) {
+        let prepared = AvatarImagePipeline.preparedSource(source)
+        let clampedCrop = crop.clamped(for: prepared.size)
 
         avatarShape = shape
         avatarFrame = frame.supports(shape) ? frame : (shape == .circle ? .solid : .none)
 
-        avatarSource = source
-        if let url = Self.sourceURL,
-           let data = source.jpegData(compressionQuality: 0.95) {
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: url, options: .atomic)
-        }
+        avatarCrop = clampedCrop
+        persistCrop(clampedCrop)
 
-        if let croppedPNG, let image = UIImage(data: croppedPNG) {
-            setAvatar(image)
-        } else {
-            AchievementCenter.shared.note("identity.avatar")
-        }
+        avatarSource = prepared
+        persistSource(prepared)
+
+        let full = AvatarImagePipeline.render(prepared, params: clampedCrop, shape: avatarShape,
+                                              pixel: AvatarImagePipeline.exportPixel)
+        let thumb = AvatarImagePipeline.render(prepared, params: clampedCrop, shape: avatarShape,
+                                               pixel: AvatarImagePipeline.thumbPixel)
+        publish(full: full, thumb: thumb)
+        AchievementCenter.shared.note("identity.avatar")
     }
 
-    /// 只重置图片与裁剪参数，保留形状/头像框。
-    func resetAvatarImage() {
-        removeAvatar()
-        avatarScale = 1
-        avatarOffset = .zero
-        UserDefaults.standard.set(1.0, forKey: Self.scaleKey)
-        UserDefaults.standard.set(0.0, forKey: Self.offsetXKey)
-        UserDefaults.standard.set(0.0, forKey: Self.offsetYKey)
-    }
-
+    /// 「恢复默认头像」：清掉源图、裁剪参数与成品图；形状 / 头像框保持不变。
     func removeAvatar() {
         avatar = nil
+        avatarThumb = nil
         avatarSource = nil
-        for url in [Self.fileURL, Self.legacyURL, Self.sourceURL].compactMap({ $0 }) {
+        avatarCrop = .default
+        persistCrop(.default)
+
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: Self.avatarFileKey)
+        defaults.removeObject(forKey: Self.avatarThumbFileKey)
+        // 旧版正方形视口留下的缩放/偏移 key 一并清掉，不再参与任何计算。
+        defaults.removeObject(forKey: Self.legacyScaleKey)
+        defaults.removeObject(forKey: Self.legacyOffsetXKey)
+        defaults.removeObject(forKey: Self.legacyOffsetYKey)
+
+        if let dir = Self.avatarDirectory { try? FileManager.default.removeItem(at: dir) }
+        for url in [Self.legacyAvatarURL, Self.legacyAvatarJPEGURL, Self.sourceURL].compactMap({ $0 }) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// 备份还原：用备份里的源图 + 参数重新渲染，和本机编辑走同一条管线。
+    func restoreAvatar(sourceData: Data, crop: AvatarCropParams, shape: AvatarShape, frame: AvatarFrame) {
+        guard let image = AvatarImagePipeline.preparedSource(from: sourceData) else { return }
+        commitAvatar(source: image, crop: crop, shape: shape, frame: frame)
+    }
+
+    /// 备份用源图：优先读已经压缩好的源图文件，避免每次备份重新编码大图。
+    var avatarSourceBackupData: Data? {
+        if let url = Self.sourceURL, let data = try? Data(contentsOf: url), !data.isEmpty {
+            return data
+        }
+        return avatarSource?.jpegData(compressionQuality: 0.85)
+    }
+
+    // MARK: 头像文件
+
+    private func persistCrop(_ crop: AvatarCropParams) {
+        let defaults = UserDefaults.standard
+        defaults.set(Double(crop.scale), forKey: Self.cropScaleKey)
+        defaults.set(Double(crop.centerX), forKey: Self.cropXKey)
+        defaults.set(Double(crop.centerY), forKey: Self.cropYKey)
+    }
+
+    private func persistSource(_ image: UIImage) {
+        guard let url = Self.sourceURL, let data = image.jpegData(compressionQuality: 0.92) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    /// 写新文件（时间戳命名）+ 更新内存，再清上一版图片：不会命中旧图缓存。
+    private func publish(full: UIImage?, thumb: UIImage?) {
+        guard let directory = Self.avatarDirectory, let full, let fullData = full.pngData() else { return }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let stamp = Int(Date().timeIntervalSince1970 * 1000)
+        let fullName = "Avatar-\(stamp).png"
+        let fullURL = directory.appendingPathComponent(fullName)
+        do {
+            try fullData.write(to: fullURL, options: .atomic)
+        } catch {
+            // 写不了新文件就保留上一版，不要把旧图清掉。
+            return
+        }
+
+        var keep: Set<String> = [fullName]
+        let defaults = UserDefaults.standard
+        defaults.set(fullName, forKey: Self.avatarFileKey)
+        avatar = UIImage(data: fullData) ?? full
+
+        if let thumb, let thumbData = thumb.pngData() {
+            let thumbName = "Avatar-\(stamp)-thumb.png"
+            let thumbURL = directory.appendingPathComponent(thumbName)
+            do {
+                try thumbData.write(to: thumbURL, options: .atomic)
+                keep.insert(thumbName)
+                defaults.set(thumbName, forKey: Self.avatarThumbFileKey)
+                avatarThumb = UIImage(data: thumbData) ?? thumb
+            } catch {
+                // 缩略图写失败：直接复用主图，并清掉可能指向旧文件的 key（旧文件随后会被 prune 删掉）。
+                defaults.removeObject(forKey: Self.avatarThumbFileKey)
+                avatarThumb = full
+            }
+        } else {
+            defaults.removeObject(forKey: Self.avatarThumbFileKey)
+            avatarThumb = full
+        }
+
+        pruneAvatarFiles(keeping: keep)
+        for url in [Self.legacyAvatarURL, Self.legacyAvatarJPEGURL].compactMap({ $0 }) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func pruneAvatarFiles(keeping names: Set<String>) {
+        guard let directory = Self.avatarDirectory,
+              let items = try? FileManager.default.contentsOfDirectory(at: directory,
+                                                                       includingPropertiesForKeys: nil) else { return }
+        for url in items where !names.contains(url.lastPathComponent) {
             try? FileManager.default.removeItem(at: url)
         }
     }
