@@ -4,8 +4,9 @@ import UIKit
 // MARK: - Yimeng Original Design System Tokens (1:1 with yimeng/ios/Yimeng/Theme.swift & Doodle.swift)
 
 enum YMTheme {
-    static let lime = Color(red: 0.784, green: 0.961, blue: 0.259)       // #C8F542
-    static let limeLight = Color(red: 0.310, green: 0.420, blue: 0.000)  // #4F6B00
+    /// 高亮色统一走全局强调色（未自定义时即原来的荧光绿 / 橄榄绿）。
+    static var lime: Color { STVTheme.accentPrimary }
+    static var limeLight: Color { STVTheme.accentPrimary }
     static let heart = Color(red: 1.0, green: 0.373, blue: 0.659)        // #FF5FA8
     static let gold = Color(red: 0.949, green: 0.718, blue: 0.020)       // #F2B705
     static let silver = Color(red: 0.604, green: 0.643, blue: 0.698)     // #9AA4B2
@@ -13,7 +14,7 @@ enum YMTheme {
     static let paper = Color(red: 0.969, green: 0.945, blue: 0.902)      // #F7F1E6
     static let paperInk = Color(white: 0.10)
 
-    static func accent(_ s: ColorScheme) -> Color { s == .dark ? lime : limeLight }
+    static func accent(_ s: ColorScheme) -> Color { _ = s; return STVTheme.accentPrimary }
     static func base(_ s: ColorScheme) -> Color {
         s == .dark
             ? Color(red: 0.039, green: 0.039, blue: 0.047)

@@ -66,6 +66,10 @@ struct RootTabView: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var background = AppBackgroundStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
+    /// 强调色 / 全局字号 / 局部字体覆盖变化时整棵树重绘（颜色与字号都是静态读取，必须由根视图驱动刷新）。
+    @ObservedObject private var accentStore = AppAccentStore.shared
+    @ObservedObject private var textStore = AppTextStore.shared
+    @ObservedObject private var fontRoles = AppFontRoleStore.shared
     @ObservedObject private var nav = NavPrefsStore.shared
     @ObservedObject private var achievements = AchievementCenter.shared
     @State private var drawerOpen = false
@@ -1297,7 +1301,7 @@ struct MainTopNavBar: View {
                         pick(item.id)
                     } label: {
                         Text(item.title)
-                            .font(.stv(13, weight: item.id == selection ? .bold : .medium))
+                            .font(.stv(13, weight: item.id == selection ? .bold : .medium, role: .nav))
                             .foregroundStyle(item.id == selection ? STVTheme.accentOnPrimary : STVTheme.textSecondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)

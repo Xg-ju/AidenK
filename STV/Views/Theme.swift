@@ -129,7 +129,13 @@ enum STVTheme {
     static let elevated = adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
     static let text = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
     static let secondary = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
-    static let accent = adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
+    /// 主题自带高亮色（荧光绿 / 橄榄绿）。强调色未自定义时全站都回落到它。
+    static let accentBase = adaptive(light: (0.310, 0.420, 0.000), dark: (0.784, 0.961, 0.259))
+    /// 全局强调色：用户在外观与主题里选过色就走选中的颜色，否则用 `accentBase`。
+    static var accent: Color {
+        guard let pair = AppAccentStore.activePair else { return accentBase }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? pair.dark : pair.light })
+    }
     static let accentWarm = adaptive(light: (0.835, 0.522, 0.078), dark: (0.949, 0.710, 0.361))
 
     // MARK: Unified editorial tokens (shared with Yimeng Music palette — crisp obsidian/cream + acid lime/olive)
@@ -140,10 +146,17 @@ enum STVTheme {
     static let glassBorder = rgba(light: (20, 20, 22, 0.11), dark: (255, 255, 255, 0.13))
     /// 1 px separators between rows / around the segmented track.
     static let hairline = rgba(light: (20, 20, 22, 0.09), dark: (255, 255, 255, 0.10))
-    static let accentSoft = rgba(light: (79, 107, 0, 0.11), dark: (200, 245, 66, 0.15))
-    static let accentLine = rgba(light: (79, 107, 0, 0.36), dark: (200, 245, 66, 0.44))
-    /// Text / icon on a solid accent fill.
-    static let onAccent = rgba(light: (255, 255, 255, 1), dark: (10, 10, 12, 1))
+    /// 强调色的低饱和底色（选中行、图标底座、标签底）。
+    static var accentSoft: Color { accent.opacity(0.13) }
+    /// 强调色的描边。
+    static var accentLine: Color { accent.opacity(0.40) }
+    /// Text / icon on a solid accent fill：按强调色亮度自动选黑 / 白。
+    static var onAccent: Color {
+        guard let on = AppAccentStore.activeOnColor else {
+            return rgba(light: (255, 255, 255, 1), dark: (10, 10, 12, 1))
+        }
+        return Color(on)
+    }
     static let warmSoft = rgba(light: (213, 133, 20, 0.12), dark: (242, 181, 92, 0.15))
     static let ok = rgba(light: (30, 158, 87, 1), dark: (95, 208, 138, 1))
     static let okSoft = rgba(light: (30, 158, 87, 0.12), dark: (95, 208, 138, 0.14))
@@ -187,9 +200,12 @@ enum STVTheme {
     static var textPrimary: Color { text }
     static var textSecondary: Color { secondary }
     static var textTertiary: Color { tertiary }
-    /// 黄绿色高亮与其上的前景色。
+    /// 高亮色与其上的前景色（预设 / 自定义强调色都从这里取值）。
     static var accentPrimary: Color { accent }
     static var accentOnPrimary: Color { onAccent }
+    /// 高亮的低饱和背景与描边。
+    static var accentSoftBackground: Color { accentSoft }
+    static var accentBorder: Color { accentLine }
     /// 细描边 / 分割线。
     static var borderSubtle: Color { cardBorder }
     static var divider: Color { hairline }

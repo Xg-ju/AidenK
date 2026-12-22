@@ -12,6 +12,8 @@ struct ProfileView: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var updater = AppUpdater.shared
     @Environment(\.layoutMetrics) private var layout
+    /// 顶部主导航胶囊占用的高度：标题从胶囊下方开始，页面背景仍铺到安全区。
+    @Environment(\.topNavInset) private var topNavInset
 
     var body: some View {
         ScrollView {
@@ -68,7 +70,7 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.top, 8).padding(.bottom, 24)
+            .padding(.top, topNavInset > 0 ? topNavInset + 8 : 8).padding(.bottom, 24)
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
@@ -362,6 +364,7 @@ private struct ProfileLibrary: View {
 private struct ProfileAppearanceSection: View {
     @ObservedObject private var theme = AppThemeStore.shared
     @ObservedObject private var fonts = AppFontStore.shared
+    @ObservedObject private var accent = AppAccentStore.shared
     @State private var showBackground = false
     @State private var showFonts = false
     @Environment(\.colorScheme) private var scheme
@@ -387,6 +390,8 @@ private struct ProfileAppearanceSection: View {
                     label: \.title,
                     idPrefix: "profile.appearance"
                 )
+
+                accentPicker
             }
             .padding(14)
             .dsCard(20)
@@ -436,6 +441,95 @@ private struct ProfileAppearanceSection: View {
 
             }
         }
+    }
+
+    // MARK: 强调色
+
+    /// 预设色板 + 自定义取色 + 恢复默认；未选择时与改造前完全一致。
+    private var accentPicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Divider().overlay(STVTheme.cardBorder)
+
+            HStack(spacing: 6) {
+                Text("强调色")
+                    .dsFont(14, .medium, role: .body)
+                    .foregroundStyle(STVTheme.text)
+                Spacer(minLength: 0)
+                Text(accent.title)
+                    .dsFont(12, relativeTo: .caption, role: .body)
+                    .foregroundStyle(STVTheme.tertiary)
+            }
+
+            HStack(spacing: 6) {
+                ForEach(AppAccentStore.presets) { preset in
+                    accentDot(preset)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 8) {
+                ColorPicker("自定义", selection: accent.customColor, supportsOpacity: false)
+                    .font(.stv(13, weight: .medium, role: .body))
+                    .foregroundStyle(STVTheme.secondary)
+                Spacer(minLength: 0)
+                Button {
+                    DS.tick()
+                    withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.reset() }
+                } label: {
+                    Text("恢复默认")
+                        .dsFont(13, .semibold, relativeTo: .footnote, role: .body)
+                        .foregroundStyle(STVTheme.tertiary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(STVTheme.glass, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(accent.isDefault)
+                .opacity(accent.isDefault ? 0.45 : 1)
+                .accessibilityIdentifier("profile.accent.reset")
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func accentDot(_ preset: AppAccentStore.Preset) -> some View {
+        let on = accent.selectedID == preset.id
+        let fill: Color = {
+            guard let l = preset.light, let d = preset.dark else { return STVTheme.accentBase }
+            return Color(UIColor { $0.userInterfaceStyle == .dark ? d : l })
+        }()
+        return Button {
+            DS.tick()
+            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.select(preset.id) }
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(fill)
+                    .overlay { Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8) }
+                if on {
+                    Image(systemName: preset.id == "default" ? "checkmark" : "checkmark")
+                        .font(.stv(11, weight: .heavy, role: .badge))
+                        .foregroundStyle(accentOnColor(for: preset))
+                }
+            }
+            .frame(width: 30, height: 30)
+            .overlay {
+                if on { Circle().strokeBorder(STVTheme.text, lineWidth: 1.6).padding(-2) }
+            }
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(preset.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("profile.accent.\(preset.id)")
+    }
+
+    private func accentOnColor(for preset: AppAccentStore.Preset) -> Color {
+        guard let d = preset.dark else { return STVTheme.onAccent }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        d.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let luma = 0.299 * r + 0.587 * g + 0.114 * b
+        return luma > 0.62 ? Color(white: 0.05) : .white
     }
 
     private func themeTile(_ option: AppVisualTheme) -> some View {

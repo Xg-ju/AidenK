@@ -270,6 +270,13 @@ enum AppBackup {
             var musicFreePlugins: [MusicFreePluginItem]? = nil
             var musicFreeSubscriptions: [MusicFreeSubItem]? = nil
         }
+        /// 外观与字号：强调色、字号倍率、按角色的局部字体覆盖。
+        struct AppearanceData: Codable {
+            var accent: String? = nil
+            var accentCustom: String? = nil
+            var textScale: Double? = nil
+            var fontRoles: String? = nil
+        }
         struct ContentFilterData: Codable {
             var cjk: [String]
             var latin: [String]
@@ -299,6 +306,7 @@ enum AppBackup {
         var music: MusicData? = nil
         var hongguoAccount: HongguoWebAccount.PortableAuth? = nil
         var contentFilter: ContentFilterData? = nil
+        var appearance: AppearanceData? = nil
         var pluginAccounts: [String: PluginAccountItem]? = nil
         var homePrefs: HomePrefs? = nil
         var adultUnlocked: Bool? = nil
@@ -1200,6 +1208,14 @@ enum AppBackup {
             ? PortableData.ContentFilterData(cjk: cf.cjk, latin: cf.latin, nonConsent: cf.nonConsent, updatedAtMs: cf.updatedAtMs)
             : nil
 
+        // 外观与字号（强调色 / 全局字号 / 局部角色覆盖）
+        let appearanceData = PortableData.AppearanceData(
+            accent: AppAccentStore.shared.selectedID,
+            accentCustom: AppAccentStore.shared.customHex,
+            textScale: Double(AppTextStore.shared.scaleValue),
+            fontRoles: AppFontRoleStore.shared.exportJSONString()
+        )
+
         // Generic plugin login account profiles
         let rawAcct = PluginAccountManager.shared.profiles
         let acctMap: [String: PortableData.PluginAccountItem]? = rawAcct.isEmpty ? nil : Dictionary(uniqueKeysWithValues: rawAcct.map { k, v in
@@ -1252,6 +1268,7 @@ enum AppBackup {
             music: musicData,
             hongguoAccount: hongguoAccount,
             contentFilter: cfData,
+            appearance: appearanceData,
             pluginAccounts: acctMap,
             homePrefs: homePrefs,
             // 导出持久化的黄果开关（与 Android「显示成人片源」对应），不混入本次会话的面容解锁状态。
@@ -1594,6 +1611,31 @@ enum AppBackup {
         // 10. Content filter word lists (LWW)
         if let cf = portable.contentFilter {
             ContentFilterStore.shared.mergeFromSync(cjk: cf.cjk, latin: cf.latin, nonConsent: cf.nonConsent, updatedAtMs: cf.updatedAtMs)
+        }
+
+        // 10.5 外观与字号
+        if let ap = portable.appearance {
+            let d = UserDefaults.standard
+            if let accent = ap.accent {
+                writeFoundationDefaultIfChanged(accent,
+                                                current: d.string(forKey: AppAccentStore.selectedKey) ?? "",
+                                                key: AppAccentStore.selectedKey, into: d)
+            }
+            if let custom = ap.accentCustom {
+                writeFoundationDefaultIfChanged(custom,
+                                                current: d.string(forKey: AppAccentStore.customKey) ?? "",
+                                                key: AppAccentStore.customKey, into: d)
+            }
+            if let scale = ap.textScale, (d.object(forKey: AppTextStore.scaleKey) as? Double) != scale {
+                d.set(scale, forKey: AppTextStore.scaleKey)
+            }
+            if let json = ap.fontRoles, let data = json.data(using: .utf8),
+               let map = try? JSONDecoder().decode([String: FontRoleOverride].self, from: data) {
+                AppFontRoleStore.persistFromBackup(map)
+            }
+            AppAccentStore.shared.reloadFromDefaults()
+            AppTextStore.shared.reloadFromDefaults()
+            AppFontRoleStore.shared.reloadFromDefaults()
         }
 
         // 11. Plugin bundles (merge cleanly — NEVER wipe existing settings/extraDomains/exported/publicKey/learnedUA!)

@@ -268,14 +268,14 @@ struct DSRowLabel: View {
         HStack(spacing: 12) {
             if let icon { IconWell(systemName: icon, size: 32, corner: 10, tint: iconTint, ground: iconGround) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).dsFont(16, .medium).foregroundStyle(tint).multilineTextAlignment(.leading)
+                Text(title).dsFont(16, .medium, role: .body).foregroundStyle(tint).multilineTextAlignment(.leading)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).dsFont(12, relativeTo: .caption).foregroundStyle(STVTheme.secondary).multilineTextAlignment(.leading).lineSpacing(2)
+                    Text(subtitle).dsFont(12, relativeTo: .caption, role: .body).foregroundStyle(STVTheme.secondary).multilineTextAlignment(.leading).lineSpacing(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let value, !value.isEmpty {
-                Text(value).dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).lineLimit(1)
+                Text(value).dsFont(14, relativeTo: .subheadline, role: .body).foregroundStyle(STVTheme.secondary).lineLimit(1)
             }
             if chevron { Image(systemName: "chevron.right").font(.stv(12, weight: .semibold)).foregroundStyle(STVTheme.tertiary).accessibilityHidden(true) }
         }

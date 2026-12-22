@@ -27,6 +27,8 @@ struct MusicHomeView: View {
 
     @Environment(\.colorScheme) var scheme
     @Environment(\.layoutMetrics) var layout
+    /// 顶部主导航胶囊占用的高度：页面顶栏据此下移，背景仍铺到安全区。
+    @Environment(\.topNavInset) var topNavInset
     @Environment(\.railLeadingInset) var railInset
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -445,6 +447,10 @@ struct MusicHomeView: View {
             activeSubTabContent
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // 顶部主导航胶囊下方留出起始偏移：只缩内容区，不推整页背景。
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if topNavInset > 0 { Color.clear.frame(height: topNavInset) }
+        }
     }
 
     private var compactColumnShell: some View {

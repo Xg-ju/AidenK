@@ -76,23 +76,28 @@ enum DS {
 private struct DSFont: ViewModifier {
     @ScaledMetric private var size: CGFloat
     let weight: Font.Weight
-    init(_ size: CGFloat, _ weight: Font.Weight, _ style: Font.TextStyle) {
+    /// 界面角色：设了局部字体覆盖时优先用它，否则跟随全局字号倍率。
+    let role: FontRole?
+    init(_ size: CGFloat, _ weight: Font.Weight, _ style: Font.TextStyle, role: FontRole?) {
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
         self.weight = weight
+        self.role = role
     }
     @ViewBuilder func body(content: Content) -> some View {
-        if let family = AppFontStore.activeFamily {
-            content.font(.custom(family, size: size).weight(weight))
+        let scaledSize = AppTextStore.scaled(size, role: role)
+        let resolvedWeight = AppTextStore.weight(weight, role: role)
+        if let family = AppTextStore.family(role: role) ?? AppFontStore.activeFamily {
+            content.font(.custom(family, size: scaledSize).weight(resolvedWeight))
         } else {
-            content.font(.stv(size, weight: weight))
+            content.font(.system(size: scaledSize, weight: resolvedWeight))
         }
     }
 }
 
 extension View {
-    /// System font at the spec's pt size, scaled with Dynamic Type.
-    func dsFont(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> some View {
-        modifier(DSFont(size, weight, style))
+    /// System font at the spec's pt size, scaled with Dynamic Type（再乘全局字号倍率 / 角色覆盖）。
+    func dsFont(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body, role: FontRole? = nil) -> some View {
+        modifier(DSFont(size, weight, style, role: role))
     }
 }
 
@@ -849,7 +854,7 @@ struct DSSectionHeader<Trailing: View>: View {
                     .fill(STVTheme.accent)
                     .frame(width: 11, height: 11)
                     .rotationEffect(.degrees(-10))
-                Text(title).dsFont(19, .heavy, relativeTo: .title3).foregroundStyle(STVTheme.text).accessibilityAddTraits(.isHeader)
+                Text(title).dsFont(19, .heavy, relativeTo: .title3, role: .title).foregroundStyle(STVTheme.text).accessibilityAddTraits(.isHeader)
                     .overlay(alignment: .bottomLeading) {
                         YMScribbleUnderline()
                             .stroke(STVTheme.accent.opacity(0.65), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
@@ -857,7 +862,7 @@ struct DSSectionHeader<Trailing: View>: View {
                             .offset(y: 4)
                     }
             }
-            if let note { Text(note).dsFont(13, relativeTo: .footnote).foregroundStyle(STVTheme.secondary) }
+            if let note { Text(note).dsFont(13, relativeTo: .footnote, role: .body).foregroundStyle(STVTheme.secondary) }
             Spacer(minLength: 0)
             trailing
         }

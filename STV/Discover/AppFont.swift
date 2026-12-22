@@ -139,19 +139,30 @@ final class AppFontStore: ObservableObject {
 extension Font {
     /// 全局字体入口：设了自定义字体就用它，否则回落系统字体。
     /// `design` 不是 `.default`（等宽代码块）时保持系统字体，避免等宽排版被打乱。
-    static func stv(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
-        if design == .default, let family = AppFontStore.activeFamily {
-            return .custom(family, size: size).weight(weight)
+    static func stv(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default, role: FontRole? = nil) -> Font {
+        // 全局字号倍率 + 角色覆盖都在这里收口，所有调用点自动跟随。
+        let resolvedSize = AppTextStore.scaled(size, role: role)
+        let resolvedWeight = AppTextStore.weight(weight, role: role)
+        if design == .default {
+            if let roleFamily = AppTextStore.family(role: role) {
+                return .custom(roleFamily, size: resolvedSize).weight(resolvedWeight)
+            }
+            if let family = AppFontStore.activeFamily {
+                return .custom(family, size: resolvedSize).weight(resolvedWeight)
+            }
         }
-        return .system(size: size, weight: weight, design: design)
+        return .system(size: resolvedSize, weight: resolvedWeight, design: design)
     }
 }
 
 /// 设置 - 外观与主题 里的「自定义字体」面板。
 struct AppFontSettingsView: View {
     @ObservedObject private var store = AppFontStore.shared
+    @ObservedObject private var text = AppTextStore.shared
+    @ObservedObject private var roles = AppFontRoleStore.shared
     @State private var message: String?
     @State private var showImporter = false
+    @State private var showRoles = false
 
     /// ttf/otf/ttc/.font 都放行，避免文件置灰。
     private var importTypes: [UTType] {
@@ -197,8 +208,11 @@ struct AppFontSettingsView: View {
             .disabled(store.isImporting)
 
             Text("支持 .ttf / .otf / .ttc。导入后点一下字体名即可全局应用，随时可以切回系统字体。")
-                .dsFont(12, relativeTo: .caption)
+                .dsFont(12, relativeTo: .caption, role: .body)
                 .foregroundStyle(STVTheme.tertiary)
+
+            sizeCard
+            roleEntry
 
             if let error = store.lastError {
                 Text(error)
@@ -265,6 +279,129 @@ struct AppFontSettingsView: View {
                     }
                 } label: { Label("移除这个字体", systemImage: "trash") }
             }
+        }
+    }
+
+    // MARK: 字体大小
+
+    /// 快捷档位 + 滑块 + −/+ 步进 + 恢复默认；调整后全局即时生效。
+    private var sizeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("字体大小")
+                    .dsFont(15, .medium, role: .body)
+                    .foregroundStyle(STVTheme.text)
+                Spacer(minLength: 0)
+                Text(text.percentTitle)
+                    .dsFont(13, .semibold, relativeTo: .subheadline, role: .body)
+                    .monospacedDigit()
+                    .foregroundStyle(STVTheme.accentPrimary)
+            }
+
+            HStack(spacing: 8) {
+                ForEach(AppTextStore.steps) { step in
+                    let on = abs(text.scaleValue - step.value) < 0.001
+                    Button {
+                        DS.tick()
+                        withAnimation(DS.select) { text.scaleValue = step.value }
+                    } label: {
+                        Text(step.title)
+                            .dsFont(12, on ? .semibold : .regular, relativeTo: .caption, role: .button)
+                            .foregroundStyle(on ? STVTheme.accentOnPrimary : STVTheme.secondary)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .background(on ? STVTheme.accentPrimary : STVTheme.glass, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("font.size.\(step.id)")
+                }
+            }
+
+            HStack(spacing: 12) {
+                stepButton("minus") { text.nudge(-1) }
+                DSSlider(value: Binding(get: { Double(text.scaleValue) },
+                                        set: { text.scaleValue = CGFloat($0) }),
+                         range: Double(AppTextStore.minScale)...Double(AppTextStore.maxScale),
+                         step: 0.01,
+                         tint: STVTheme.accentPrimary)
+                stepButton("plus") { text.nudge(1) }
+            }
+
+            HStack(spacing: 8) {
+                Text("85% ～ 130%，全局即时生效")
+                    .dsFont(11, relativeTo: .caption2, role: .body)
+                    .foregroundStyle(STVTheme.tertiary)
+                Spacer(minLength: 0)
+                Button {
+                    DS.tick()
+                    withAnimation(DS.select) { text.reset() }
+                } label: {
+                    Text("恢复默认字号")
+                        .dsFont(12, .semibold, relativeTo: .caption, role: .body)
+                        .foregroundStyle(STVTheme.accentPrimary)
+                }
+                .buttonStyle(.plain)
+                .disabled(text.isDefault)
+                .opacity(text.isDefault ? 0.45 : 1)
+                .accessibilityIdentifier("font.size.reset")
+            }
+        }
+        .padding(14)
+        .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+    }
+
+    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button {
+            DS.tick()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.stv(13, weight: .bold, role: .body))
+                .foregroundStyle(STVTheme.secondary)
+                .frame(width: 32, height: 32)
+                .background(STVTheme.glass, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(symbol == "plus" ? "放大字号" : "缩小字号")
+    }
+
+    // MARK: 局部字体设置入口
+
+    private var roleEntry: some View {
+        Button {
+            DS.tick()
+            showRoles = true
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("更多局部字体设置")
+                        .dsFont(15, .medium, role: .body)
+                        .foregroundStyle(STVTheme.text)
+                    Text(roles.customisedCount == 0
+                         ? "导航 / 标题 / 正文 / 按钮 / 数字 / 徽章…"
+                         : "已单独设置 \(roles.customisedCount) 项")
+                        .dsFont(11, relativeTo: .caption2, role: .body)
+                        .foregroundStyle(STVTheme.tertiary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.stv(12, weight: .semibold, role: .body))
+                    .foregroundStyle(STVTheme.tertiary)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(STVTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(STVTheme.cardBorder, lineWidth: 0.7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("font.roles.entry")
+        .sheet(isPresented: $showRoles) {
+            NavigationStack { FontRoleSettingsView() }
+                .presentationDetents([.large])
         }
     }
 

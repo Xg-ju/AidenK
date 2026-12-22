@@ -10,6 +10,8 @@ struct PlatformDiscoverView: View {
     @State private var showLogin = false
     @State private var reloadToken = 0
     @Environment(\.layoutMetrics) private var layout
+    /// 顶部主导航胶囊占用的高度：顶栏据此从胶囊下方开始，页面背景仍铺到安全区。
+    @Environment(\.topNavInset) private var topNavInset
 
     private var platform: DiscoverPlatform {
         DiscoverPlatform.find(current) ?? DiscoverPlatform.all[0]
@@ -65,7 +67,7 @@ struct PlatformDiscoverView: View {
             }
         }
         .padding(.horizontal, layout.useRail ? 28 : 16)
-        .padding(.top, 8)
+        .padding(.top, topNavInset > 0 ? topNavInset + 8 : 8)
         .padding(.bottom, 8)
     }
 
