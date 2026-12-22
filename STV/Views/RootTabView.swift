@@ -457,21 +457,27 @@ struct RootTabView: View {
         // Deterministic lazy-mounted tab container for iOS 16–25, Doodle theme, and wide-screen rail mode.
         let railEnabled = metrics.useRail
         let railWidth: CGFloat = metrics.railWidth
-        let railInset: CGFloat = railEnabled ? railWidth : 0
+        let topCapsule = metrics.isTabletCanvas && metrics.width >= 600
+        // 顶部胶囊模式下（= 左轨不显示）不能给内容留 72pt 左轨宽度：
+        // 之前按 `useRail` 判断，宽屏恒为 true，于是不显示左轨却把内容整体右推 72pt，
+        // 右栏还会被推出屏幕右边缘。这里和 `showRail` 用同一个前提。
+        let railInset: CGFloat = (railEnabled && !topCapsule) ? railWidth : 0
+        // 顶部胶囊占位：显式下传，不再依赖环境值穿过 NavigationStack（那层曾读到 0，标题被胶囊压住）。
+        let topInset: CGFloat = topCapsule ? MainTopNavBar.height + 12 : 0
         // 顶部胶囊模式下没有底部胶囊，也就不需要预留底栏高度。
-        let reservesBottom = !metrics.useRail && !(metrics.isTabletCanvas && metrics.width >= 600)
+        let reservesBottom = !metrics.useRail && !topCapsule
         ZStack {
-            tabSlot(0, reserveBottomBar: reservesBottom, leadingRail: railInset) { HomeView() }
-            tabSlot(Self.platformsTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { PlatformDiscoverView().topNavInsetPadding() }
-            tabSlot(2, reserveBottomBar: reservesBottom, leadingRail: railInset) { CategoryView().topNavInsetPadding() }
+            tabSlot(0, reserveBottomBar: reservesBottom, leadingRail: railInset, topInset: 0) { HomeView() }
+            tabSlot(Self.platformsTabId, reserveBottomBar: reservesBottom, leadingRail: railInset, topInset: topInset) { PlatformDiscoverView() }
+            tabSlot(2, reserveBottomBar: reservesBottom, leadingRail: railInset, topInset: topInset) { CategoryView() }
             if gate.showMusicTab {
-                tabSlot(Self.musicTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { MusicHomeView(isRootTab: true).topNavInsetPadding() }
+                tabSlot(Self.musicTabId, reserveBottomBar: reservesBottom, leadingRail: railInset, topInset: topInset) { MusicHomeView(isRootTab: true) }
             }
             if gate.showNovelTab {
-                tabSlot(Self.novelTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { NovelHomeView(embedded: false).topNavInsetPadding() }
+                tabSlot(Self.novelTabId, reserveBottomBar: reservesBottom, leadingRail: railInset, topInset: topInset) { NovelHomeView(embedded: false) }
             }
-            tabSlot(Self.profileTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { ProfileView().topNavInsetPadding() }
-            tabSlot(Self.searchTabId, reserveBottomBar: reservesBottom, leadingRail: railInset) { SearchView().topNavInsetPadding() }
+            tabSlot(Self.profileTabId, reserveBottomBar: reservesBottom, leadingRail: railInset, topInset: topInset) { ProfileView() }
+            tabSlot(Self.searchTabId, reserveBottomBar: reservesBottom, leadingRail: railInset, topInset: topInset) { SearchView() }
         }
     }
 
@@ -601,7 +607,7 @@ struct RootTabView: View {
     }
 
     @ViewBuilder
-    private func tabSlot<V: View>(_ idx: Int, reserveBottomBar: Bool, leadingRail: CGFloat, @ViewBuilder content: () -> V) -> some View {
+    private func tabSlot<V: View>(_ idx: Int, reserveBottomBar: Bool, leadingRail: CGFloat, topInset: CGFloat = 0, @ViewBuilder content: () -> V) -> some View {
         if mountedTabs.contains(idx) || tab == idx {
             let active = tab == idx
             let slideOffset: CGFloat = (active || reduceMotion) ? 0 : (idx == outgoingTab ? -tabDirection * 18 : tabDirection * 18)
@@ -610,6 +616,7 @@ struct RootTabView: View {
                 isActive: active,
                 reserveBottomBar: reserveBottomBar,
                 leadingRail: leadingRail,
+                topInset: topInset,
                 scrollTopTick: scrollTopTick[idx],
                 onAtRootChange: { isAtRoot in
                     if atRoot[idx] != isAtRoot { atRoot[idx] = isAtRoot }
@@ -698,6 +705,8 @@ private struct Stack<V: View>: View {
     var hideSystemTabBar: Bool = true
     var reserveBottomBar: Bool = true
     var leadingRail: CGFloat = 0
+    /// 顶部胶囊占用的高度，由调用方显式给出（不再靠环境值穿过多层容器）。
+    var topInset: CGFloat = 0
     var scrollTopTick: Int = 0
     var rebindToken: String = ""
     var isForceExpandDock: Bool = false
@@ -719,6 +728,7 @@ private struct Stack<V: View>: View {
                 .environment(\.railLeadingInset, leadingRail)
                 .environment(\.stvPop, { popTop() })
                 .padding(.leading, leadingRail)
+                .padding(.top, topInset)
                 .toolbar(hideSystemTabBar ? .hidden : .automatic, for: .tabBar)
                 .toolbarColorScheme(colorScheme, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
