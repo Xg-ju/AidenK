@@ -3,7 +3,7 @@ import WebKit
 import CoreImage.CIFilterBuiltins
 import UniformTypeIdentifiers
 
-// MARK: - 1. Dedicated Music & Sources Settings Page (Mounted in 我的 -> 音乐与音源设置)
+// MARK: - 1. Dedicated Music & Sources Settings Page (Mounted in 我的 -> 音乐与音源管理)
 
 struct MusicSettingsView: View {
     @Environment(\.colorScheme) private var scheme
@@ -756,7 +756,7 @@ struct MusicSettingsView: View {
         }
         .scrollIndicators(.hidden)
         .background(YMTheme.base(scheme).ignoresSafeArea())
-        .dsNavigation("音乐与音源设置")
+        .dsNavigation("音乐与音源管理")
         .dsToast($toast, icon: "checkmark.circle.fill", bottom: player.shouldShowGlobalMiniBar ? 78 : 18)
         .sheet(isPresented: Binding(get: { loginPluginID != nil }, set: { if !$0 { loginPluginID = nil } })) {
             if let pid = loginPluginID {

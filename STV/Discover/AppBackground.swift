@@ -185,7 +185,20 @@ struct AppBackgroundSettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             preview
 
-            // 顺序按约定：先决定「图片怎么用」，再决定「要不要显示」。
+            // 顺序按约定：「启用自定义背景」在上，「浅色/深色共用一张图」在下一行。
+            Toggle(isOn: $store.enabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("启用自定义背景")
+                        .font(.stv(15, weight: .medium))
+                        .foregroundStyle(STVTheme.text)
+                    Text(store.hasImage ? "已选好背景图，可随时开关" : "先选一张图片，开关才会亮起")
+                        .font(.stv(11))
+                        .foregroundStyle(STVTheme.tertiary)
+                }
+            }
+            .tint(STVTheme.accent)
+            .disabled(!store.hasImage)
+
             Toggle(isOn: $store.sharedImage) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("浅色/深色共用一张图")
@@ -197,14 +210,8 @@ struct AppBackgroundSettingsView: View {
                 }
             }
             .tint(STVTheme.accent)
-
-            Toggle(isOn: $store.enabled) {
-                Text("启用自定义背景")
-                    .font(.stv(15, weight: .medium))
-                    .foregroundStyle(STVTheme.text)
-            }
-            .tint(STVTheme.accent)
-            .disabled(!store.hasImage)
+            .disabled(!store.enabled)
+            .opacity(store.enabled ? 1 : 0.45)
 
             if store.enabled && !store.hasImage {
                 // 不该出现：开关开着却没有可用图片。这里直接把真实状态说清楚，才不让人以为设置生效了。
@@ -220,6 +227,8 @@ struct AppBackgroundSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .tint(STVTheme.accent)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
             }
 
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
@@ -231,10 +240,15 @@ struct AppBackgroundSettingsView: View {
                     .background(STVTheme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
+            // 选图不跟随「启用」置灰：第一次必须先选到图，开关才会亮，否则会卡死。
             .disabled(busy)
 
             slider("模糊", value: $store.blur, range: 0...30)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
             slider("压暗", value: $store.dim, range: 0...0.8)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
 
             if store.resolvedImage(for: editScheme) != nil {
                 Button(role: .destructive) {
@@ -248,6 +262,8 @@ struct AppBackgroundSettingsView: View {
                         .background(STVTheme.glass, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .disabled(!store.enabled)
+                .opacity(store.enabled ? 1 : 0.45)
             }
         }
         .padding(16)

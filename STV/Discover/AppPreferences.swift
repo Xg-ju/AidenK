@@ -12,6 +12,8 @@ final class AppAccentStore: ObservableObject {
     static let shared = AppAccentStore()
     static let selectedKey = "stv.accent.selected"
     static let customKey = "stv.accent.custom"
+    /// 自定义色块列表（十六进制，按添加顺序）。预设色不落这里。
+    static let colorsKey = "stv.accent.customColors"
 
     struct Preset: Identifiable, Hashable {
         let id: String
@@ -53,6 +55,8 @@ final class AppAccentStore: ObservableObject {
 
     @Published private(set) var selectedID: String
     @Published private(set) var customHex: String?
+    /// 自定义色块的十六进制值（可增删）；与预设统一样式，只是允许删除。
+    @Published private(set) var customColors: [String]
 
     private init() {
         let d = UserDefaults.standard
@@ -60,6 +64,10 @@ final class AppAccentStore: ObservableObject {
         let hex = d.string(forKey: Self.customKey)
         self.selectedID = saved
         self.customHex = hex
+        var colors = d.stringArray(forKey: Self.colorsKey) ?? []
+        // 旧版本只有单张自定义色，升级后补进列表，避免自选色「看起来丢了」。
+        if let hex, !colors.contains(hex) { colors.append(hex) }
+        self.customColors = colors
         let pair = Self.resolve(id: saved, hex: hex)
         Self.activePair = pair
         Self.activeOnColor = Self.onColor(for: pair)
@@ -77,11 +85,29 @@ final class AppAccentStore: ObservableObject {
     }
 
     var title: String {
-        if selectedID == "custom" { return "自定义" }
+        if selectedID == "custom" { return "自定义色" }
         return Self.presets.first { $0.id == selectedID }?.title ?? "荧光绿"
     }
 
-    /// 自定义取色；同一个颜色会同时用于浅色与深色（过暗时自动提亮，避免深色下看不见）。
+    /// 预设色块的填充色。
+    static func fill(for preset: Preset) -> Color {
+        guard let l = preset.light, let d = preset.dark else { return STVTheme.accentBase }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? d : l })
+    }
+
+    /// 自定义色块的填充色（深色下过暗会自动提亮）。
+    static func fill(forHex hex: String) -> Color {
+        guard let base = color(fromHex: hex) else { return STVTheme.accentBase }
+        let light = base
+        let dark = lighten(base)
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    func isSelected(hex: String) -> Bool {
+        selectedID == "custom" && customHex?.uppercased() == hex.uppercased()
+    }
+
+    /// 自定义取色（供系统 ColorPicker 用）；每次选色都作为「新增色块」入库。
     var customColor: Binding<Color> {
         Binding(
             get: {
@@ -102,13 +128,52 @@ final class AppAccentStore: ObservableObject {
         Self.applyFromStores()
     }
 
-    func setCustom(_ color: Color) {
-        guard let hex = Self.hex(UIColor(color)) else { return }
+    /// 选中某个自定义色块。
+    func selectCustom(_ hex: String) {
+        guard Self.color(fromHex: hex) != nil else { return }
+        if isSelected(hex: hex) { return }
         customHex = hex
         selectedID = "custom"
         let d = UserDefaults.standard
         d.set(hex, forKey: Self.customKey)
         d.set("custom", forKey: Self.selectedKey)
+        if !customColors.contains(where: { $0.uppercased() == hex.uppercased() }) {
+            customColors.append(hex)
+            d.set(customColors, forKey: Self.colorsKey)
+        }
+        Self.applyFromStores()
+    }
+
+    /// 新增一个颜色色块并立即选中（「＋」与彩虹圈取色器都走这里）。
+    func setCustom(_ color: Color) {
+        guard let hex = Self.hex(UIColor(color)) else { return }
+        if !customColors.contains(where: { $0.uppercased() == hex.uppercased() }) {
+            customColors.append(hex)
+            UserDefaults.standard.set(customColors, forKey: Self.colorsKey)
+        }
+        customHex = hex
+        selectedID = "custom"
+        let d = UserDefaults.standard
+        d.set(hex, forKey: Self.customKey)
+        d.set("custom", forKey: Self.selectedKey)
+        Self.applyFromStores()
+    }
+
+    /// 删除一个自定义色块；预设色不可删，正在用的这个被删时回落到默认强调色。
+    func deleteCustom(_ hex: String) {
+        guard customColors.contains(where: { $0.uppercased() == hex.uppercased() }) else { return }
+        customColors.removeAll { $0.uppercased() == hex.uppercased() }
+        UserDefaults.standard.set(customColors, forKey: Self.colorsKey)
+        if isSelected(hex: hex) {
+            if let next = customColors.last {
+                selectCustom(next)
+                return
+            }
+            customHex = nil
+            UserDefaults.standard.removeObject(forKey: Self.customKey)
+            reset()
+            return
+        }
         Self.applyFromStores()
     }
 
@@ -125,6 +190,13 @@ final class AppAccentStore: ObservableObject {
         if selectedID != saved { selectedID = saved }
         let hex = d.string(forKey: Self.customKey)
         if customHex != hex { customHex = hex }
+        var colors = d.stringArray(forKey: Self.colorsKey) ?? []
+        // 导入备份可能只带来当前自定义色、没有整份色板：补齐，保证选中色一定在列表里。
+        if let hex, !colors.contains(hex) {
+            colors.append(hex)
+            d.set(colors, forKey: Self.colorsKey)
+        }
+        if customColors != colors { customColors = colors }
         Self.applyFromStores()
     }
 

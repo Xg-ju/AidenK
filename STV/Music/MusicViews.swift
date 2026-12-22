@@ -436,7 +436,7 @@ struct MusicHomeView: View {
                         .background(Circle().fill(CodaTheme.fill(scheme)))
                 }
                 .buttonStyle(PressScale(scale: 0.92))
-                .accessibilityLabel("音乐与音源设置")
+                .accessibilityLabel("音乐与音源管理")
             }
             .padding(.horizontal, pad)
             .padding(.top, 10)
@@ -501,7 +501,7 @@ struct MusicHomeView: View {
                         .ymControlSurface(Circle(), floating: true)
                 }
                 .buttonStyle(PressScale(scale: 0.92))
-                .accessibilityLabel("音乐与音源设置")
+                .accessibilityLabel("音乐与音源管理")
             }
             .padding(.horizontal, pad)
             .padding(.top, isShortViewport ? 4 : (isRootTab ? 8 : 6))

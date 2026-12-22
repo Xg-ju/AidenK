@@ -396,28 +396,8 @@ private struct ProfileAppearanceSection: View {
             .dsCard(20)
             .padding(.horizontal, 16)
 
-            // 与默认设置组（Telegram 频道 / 漫画 / 音乐与音源 / 下载管理）同一个容器和行样式。
-            DSSection {
-                DSRow("自定义字体", icon: "textformat",
-                      value: fonts.selectedID ?? "系统字体", chevron: true,
-                      action: {
-                    DS.tick()
-                    showFonts = true
-                })
-                .accessibilityIdentifier("profile.fonts")
-                .sheet(isPresented: $showFonts) {
-                    NavigationStack {
-                        ScrollView { AppFontSettingsView() }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("自定义字体")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showFonts = false } }
-                            }
-                    }
-                    .presentationDetents([.medium, .large])
-                }
-
+            // 与设置卡片同一个容器和行样式；自定义背景在上，自定义字体在下。
+            DSSection(separatorInset: 58) {
                 DSRow("自定义背景", icon: "photo.on.rectangle.angled",
                       value: AppBackgroundStore.shared.enabled ? "已开启" : "未开启", chevron: true,
                       action: {
@@ -438,88 +418,105 @@ private struct ProfileAppearanceSection: View {
                     .presentationDetents([.medium, .large])
                 }
 
+                DSRow("自定义字体", icon: "textformat",
+                      value: fonts.selectedID ?? "系统字体", chevron: true,
+                      action: {
+                    DS.tick()
+                    showFonts = true
+                })
+                .accessibilityIdentifier("profile.fonts")
+                .sheet(isPresented: $showFonts) {
+                    NavigationStack {
+                        ScrollView { AppFontSettingsView() }
+                            .background(STVTheme.bg.ignoresSafeArea())
+                            .navigationTitle("自定义字体")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showFonts = false } }
+                            }
+                    }
+                    .presentationDetents([.medium, .large])
+                }
             }
         }
     }
 
     // MARK: 强调色
 
-    /// 预设色板 + 自定义取色 + 恢复默认；未选择时与改造前完全一致。
+    /// 一行色块：预设色 + 自定义色 + 「＋」添加 + 彩虹圈取色器；切换后全站即时生效。
     private var accentPicker: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Divider().overlay(STVTheme.cardBorder)
+            Hairline()
 
             HStack(spacing: 6) {
                 Text("强调色")
                     .dsFont(14, .medium, role: .body)
                     .foregroundStyle(STVTheme.text)
                 Spacer(minLength: 0)
+                if !accent.isDefault {
+                    Button {
+                        DS.tick()
+                        withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.reset() }
+                    } label: {
+                        Text("恢复默认")
+                            .dsFont(12, .medium, relativeTo: .caption, role: .body)
+                            .foregroundStyle(STVTheme.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("profile.accent.reset")
+                }
                 Text(accent.title)
                     .dsFont(12, relativeTo: .caption, role: .body)
                     .foregroundStyle(STVTheme.tertiary)
+                    .lineLimit(1)
             }
 
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 30, maximum: 34), spacing: 6, alignment: .leading)],
-                alignment: .leading,
-                spacing: 6
-            ) {
-                ForEach(AppAccentStore.presets) { preset in
-                    accentDot(preset)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 9) {
+                    ForEach(AppAccentStore.presets) { preset in
+                        accentDot(preset)
+                    }
+                    ForEach(accent.customColors, id: \.self) { hex in
+                        customAccentDot(hex)
+                    }
+                    addAccentButton
+                    rainbowAccentPicker
                 }
+                .padding(.vertical, 3)
+                .padding(.horizontal, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            HStack(spacing: 8) {
-                ColorPicker("自定义", selection: accent.customColor, supportsOpacity: false)
-                    .font(.stv(13, weight: .medium, role: .body))
-                    .foregroundStyle(STVTheme.secondary)
-                Spacer(minLength: 0)
-                Button {
-                    DS.tick()
-                    withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.reset() }
-                } label: {
-                    Text("恢复默认")
-                        .dsFont(13, .semibold, relativeTo: .footnote, role: .body)
-                        .foregroundStyle(STVTheme.tertiary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(STVTheme.glass, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(accent.isDefault)
-                .opacity(accent.isDefault ? 0.45 : 1)
-                .accessibilityIdentifier("profile.accent.reset")
-            }
         }
         .padding(.top, 2)
     }
 
+    /// 色块本体（预设与自定义共用同一套尺寸 / 描边 / 选中对勾）。
+    @ViewBuilder private func accentFace(fill: Color, on: Bool) -> some View {
+        ZStack {
+            Circle()
+                .fill(fill)
+                .overlay { Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8) }
+            if on {
+                Image(systemName: "checkmark")
+                    .font(.stv(11, weight: .heavy, role: .badge))
+                    .foregroundStyle(onColor(for: fill))
+            }
+        }
+        .frame(width: 30, height: 30)
+        .overlay {
+            if on { Circle().strokeBorder(STVTheme.text, lineWidth: 1.6).padding(-2) }
+        }
+        .contentShape(Circle())
+    }
+
     private func accentDot(_ preset: AppAccentStore.Preset) -> some View {
         let on = accent.selectedID == preset.id
-        let fill: Color = {
-            guard let l = preset.light, let d = preset.dark else { return STVTheme.accentBase }
-            return Color(UIColor { $0.userInterfaceStyle == .dark ? d : l })
-        }()
+        let fill = AppAccentStore.fill(for: preset)
         return Button {
             DS.tick()
             withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.select(preset.id) }
         } label: {
-            ZStack {
-                Circle()
-                    .fill(fill)
-                    .overlay { Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8) }
-                if on {
-                    Image(systemName: preset.id == "default" ? "checkmark" : "checkmark")
-                        .font(.stv(11, weight: .heavy, role: .badge))
-                        .foregroundStyle(accentOnColor(for: preset))
-                }
-            }
-            .frame(width: 30, height: 30)
-            .overlay {
-                if on { Circle().strokeBorder(STVTheme.text, lineWidth: 1.6).padding(-2) }
-            }
-            .contentShape(Circle())
+            accentFace(fill: fill, on: on)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(preset.title)
@@ -527,10 +524,81 @@ private struct ProfileAppearanceSection: View {
         .accessibilityIdentifier("profile.accent.\(preset.id)")
     }
 
-    private func accentOnColor(for preset: AppAccentStore.Preset) -> Color {
-        guard let d = preset.dark else { return STVTheme.onAccent }
+    /// 自定义色块：长按可删除（预设色不提供删除）。
+    private func customAccentDot(_ hex: String) -> some View {
+        let on = accent.isSelected(hex: hex)
+        let fill = AppAccentStore.fill(forHex: hex)
+        return Button {
+            DS.tick()
+            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.selectCustom(hex) }
+        } label: {
+            accentFace(fill: fill, on: on)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive) {
+                DS.tick()
+                withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.deleteCustom(hex) }
+            } label: {
+                Label("删除这个颜色", systemImage: "trash")
+            }
+        }
+        .accessibilityLabel("自定义色 \(hex)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("profile.accent.custom.\(hex)")
+    }
+
+    /// 「＋」添加入口：虚线圆，选色后立刻加入色块行并设为当前强调色。
+    private var addAccentButton: some View {
+        ColorPicker("添加颜色", selection: accent.customColor, supportsOpacity: false)
+            .labelsHidden()
+            .frame(width: 30, height: 30)
+            .opacity(0.02)
+            .overlay {
+                ZStack {
+                    Circle()
+                        .strokeBorder(style: StrokeStyle(lineWidth: 1.3, dash: [3.4, 3]))
+                        .foregroundStyle(STVTheme.tertiary)
+                    Image(systemName: "plus")
+                        .font(.stv(12, weight: .semibold))
+                        .foregroundStyle(STVTheme.secondary)
+                }
+                .allowsHitTesting(false)
+            }
+            .accessibilityIdentifier("profile.accent.add")
+    }
+
+    /// 彩虹圈取色器：外圈渐变环 + 中心当前色，点击打开系统取色器。
+    private var rainbowAccentPicker: some View {
+        ZStack {
+            Circle()
+                .fill(accent.displayColor)
+                .frame(width: 21, height: 21)
+                .overlay { Circle().strokeBorder(Color.black.opacity(0.55), lineWidth: 1.4) }
+            Circle()
+                .strokeBorder(
+                    AngularGradient(
+                        colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
+                                 .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
+                        center: .center
+                    ),
+                    lineWidth: 2.6
+                )
+                .frame(width: 30, height: 30)
+            ColorPicker("自定义取色", selection: accent.customColor, supportsOpacity: false)
+                .labelsHidden()
+                .frame(width: 30, height: 30)
+                .opacity(0.02)
+        }
+        .frame(width: 30, height: 30)
+        .accessibilityIdentifier("profile.accent.picker")
+    }
+
+    /// 色块上的对勾颜色：按底色亮度选黑 / 白，保证对比度。
+    private func onColor(for fill: Color) -> Color {
+        let resolved = UIColor(fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: scheme))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        d.getRed(&r, green: &g, blue: &b, alpha: &a)
+        guard resolved.getRed(&r, green: &g, blue: &b, alpha: &a) else { return .white }
         let luma = 0.299 * r + 0.587 * g + 0.114 * b
         return luma > 0.62 ? Color(white: 0.05) : .white
     }
@@ -641,19 +709,19 @@ private struct ProfileLinks: View {
     @ObservedObject private var gate = SourceGate.shared
     /// Counts of stores that load from disk: read after the first frame instead of while 我的 is being built.
     @State private var counts = Counts()
-    private struct Counts: Equatable { var channels: String?; var manga: String?; var music: String?; var downloads: String?; var plugins: String? }
+    private struct Counts: Equatable { var music: String?; var downloads: String?; var plugins: String? }
 
     var body: some View {
-        Group {
-            DSSection(separatorInset: 58) {
-                DSLinkRow("Telegram 频道", route: Route.channels, icon: "paperplane", value: counts.channels)
-                DSLinkRow("漫画", route: Route.mangaHome, icon: "book", value: counts.manga)
-                DSLinkRow("音乐与音源设置", route: Route.musicSettings, icon: "music.note.list", value: counts.music)
+        VStack(alignment: .leading, spacing: 18) {
+            // 资源管理：下载管理 → 片源管理 → 音乐与音源管理 → 插件
+            DSSection("资源管理", separatorInset: 58) {
                 DSLinkRow("下载管理", route: Route.downloads, icon: "arrow.down.circle", value: counts.downloads)
-            }
-            DSSection(separatorInset: 58) {
                 DSLinkRow("片源管理", route: Route.sources, icon: "square.stack.3d.down.right", value: counts.plugins ?? "插件驱动")
+                DSLinkRow("音乐与音源管理", route: Route.musicSettings, icon: "music.note.list", value: counts.music)
                 DSLinkRow("插件", route: Route.plugins, icon: "puzzlepiece.extension", value: counts.plugins)
+            }
+            // 与片源管理同一套卡片样式，单独一张卡。
+            DSSection(separatorInset: 58) {
                 DSLinkRow("内容过滤词表", route: Route.contentFilter, icon: "line.3.horizontal.decrease.circle", value: ContentFilterStore.shared.isDefault ? nil : "已自定义")
                 DSLinkRow("开源许可", route: Route.licenses, icon: "doc.text")
             }
@@ -663,9 +731,7 @@ private struct ProfileLinks: View {
             let plugins = PluginStore.shared.visiblePlugins.count
             let loggedInCount = MusicStore.shared.sourcePrefs.filter { $0.customCookie?.isEmpty == false }.count
             let musicSrc = MusicStore.shared.enabledOnlineSources.count + MusicStore.shared.nasConfigs.count
-            counts = Counts(channels: "\(TGStore.shared.visibleChannels.count) 个",
-                            manga: MangaStore.shared.favorites.isEmpty ? nil : "收藏 \(MangaStore.shared.favorites.count)",
-                            music: loggedInCount > 0 ? "已登录 \(loggedInCount) · \(musicSrc) 源" : "\(musicSrc) 源",
+            counts = Counts(music: loggedInCount > 0 ? "已登录 \(loggedInCount) · \(musicSrc) 源" : "\(musicSrc) 源",
                             downloads: TGDownloads.shared.visible.isEmpty ? nil : "\(TGDownloads.shared.visible.count)",
                             plugins: plugins > 0 ? "\(plugins) 个" : nil)
         }

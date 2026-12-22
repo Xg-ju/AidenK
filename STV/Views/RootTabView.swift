@@ -197,7 +197,9 @@ struct RootTabView: View {
             let rootBg: Color = bgOn ? .clear : STVTheme.bgBase
             // 页面底色由 `STVTheme.bg` 这个静态开关决定，变化时必须重建一次整棵内容树，
             // 否则各页仍画着不透明的底色，自定义背景就被盖住了（换字体同理）。
-            let shellKey = "\(background.enabled && background.hasImage ? "bg" : "plain")|\(fonts.selectedID ?? "sys")"
+            // 强调色也在这里：静态语义色（`STVTheme.accent`）只有重建内容树才会应用到全部页面，
+            // 否则已渲染的页面还留着旧颜色，看起来像「切换没生效」。
+            let shellKey = "\(background.enabled && background.hasImage ? "bg" : "plain")|\(fonts.selectedID ?? "sys")|\(accentStore.selectedID)|\(accentStore.customHex ?? "")"
             let playerExpanded = musicPlayer.showFullPlayer
             let clampedDrag = min(max(musicDragProgress, 0), 1)
             let rootScale: CGFloat = (!playerExpanded || reduceMotion) ? 1.0 : (0.94 + 0.06 * clampedDrag)

@@ -274,6 +274,8 @@ enum AppBackup {
         struct AppearanceData: Codable {
             var accent: String? = nil
             var accentCustom: String? = nil
+            /// 自定义色板（十六进制）。旧备份没有这个字段，解码时保持 nil。
+            var accentColors: [String]? = nil
             var textScale: Double? = nil
             var fontRoles: String? = nil
         }
@@ -1212,6 +1214,7 @@ enum AppBackup {
         let appearanceData = PortableData.AppearanceData(
             accent: AppAccentStore.shared.selectedID,
             accentCustom: AppAccentStore.shared.customHex,
+            accentColors: AppAccentStore.shared.customColors,
             textScale: Double(AppTextStore.shared.scaleValue),
             fontRoles: AppFontRoleStore.shared.exportJSONString()
         )
@@ -1625,6 +1628,10 @@ enum AppBackup {
                 writeFoundationDefaultIfChanged(custom,
                                                 current: d.string(forKey: AppAccentStore.customKey) ?? "",
                                                 key: AppAccentStore.customKey, into: d)
+            }
+            if let colors = ap.accentColors {
+                let current = d.stringArray(forKey: AppAccentStore.colorsKey) ?? []
+                if current != colors { d.set(colors, forKey: AppAccentStore.colorsKey) }
             }
             if let scale = ap.textScale, (d.object(forKey: AppTextStore.scaleKey) as? Double) != scale {
                 d.set(scale, forKey: AppTextStore.scaleKey)
