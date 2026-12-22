@@ -6,10 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macOS runner：默认 macos-26（系统液态玻璃）；排队被抢占时可改 macos-15 出应急包"
+        description: "macOS runner：默认 macos-14（Intel 池，排队快，玻璃走自绘回落）；macos-26 用于出系统液态玻璃终检版"
         type: choice
-        default: macos-26
+        default: macos-14
         options:
+          - macos-14
           - macos-26
           - macos-15
 
@@ -18,7 +19,7 @@ permissions:
 
 jobs:
   core:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-14' }}
     timeout-minutes: 45
     steps:
       - name: Checkout app
@@ -55,7 +56,7 @@ jobs:
 
   ipa:
     needs: core
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-14' }}
     timeout-minutes: 120
     steps:
       - name: Checkout app
@@ -80,7 +81,7 @@ jobs:
           path: |
             DerivedDataRelease/Build/Intermediates.noindex
             DerivedDataRelease/ModuleCache.noindex
-          key: dd-${{ inputs.runner || 'macos-26' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
+          key: dd-${{ inputs.runner || 'macos-14' }}-${{ hashFiles('project.yml', 'STV/**/*.swift', 'STV/**/*.plist') }}
           restore-keys: |
             dd-${{ runner.os }}-
 
