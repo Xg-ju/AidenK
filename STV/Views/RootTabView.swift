@@ -151,7 +151,7 @@ struct RootTabView: View {
             // 这里只在 UIKit 层给被呈现的视图垫同一张图，不参与任何页面布局计算。
             SheetBackdropProbe(
                 enabled: background.enabled && background.hasImage,
-                image: background.resolvedImage(for: colorScheme),
+                image: background.renderedImage(for: colorScheme),
                 blur: background.blur,
                 dim: background.dim,
                 dark: colorScheme == .dark

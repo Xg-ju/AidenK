@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import CoreImage
 
 /// 自定义背景：从相册挑一张图，铺在整个 App 底下（模糊 + 压暗可调）。
 /// 图片存在 Application Support/STVBackground.jpg，参数存 UserDefaults。
@@ -25,11 +26,13 @@ final class AppBackgroundStore: ObservableObject {
             if enabled { AchievementCenter.shared.note("decor.background") }
         }
     }
+    /// 模糊 / 压暗：拖动时只更新数值，等停手 0.22s 才落盘并重算预渲染图，
+    /// 避免每帧写 UserDefaults、每帧重建整屏模糊。
     @Published var blur: Double {
-        didSet { UserDefaults.standard.set(blur, forKey: Self.blurKey) }
+        didSet { scheduleRender() }
     }
     @Published var dim: Double {
-        didSet { UserDefaults.standard.set(dim, forKey: Self.dimKey) }
+        didSet { scheduleRender() }
     }
     /// 共用一张图：开=深浅都用同一张，关=各自独立。切换它只改「图片怎么用」，不动启用状态。
     @Published var sharedImage: Bool {
@@ -44,12 +47,24 @@ final class AppBackgroundStore: ObservableObject {
         }
     }
 
+    /// 预渲染好的「模糊 + 压暗」合成图：滚动、切页、开弹窗时不再实时模糊。
+    @Published private(set) var renderedLight: UIImage?
+    @Published private(set) var renderedDark: UIImage?
+    private let renderQueue = DispatchQueue(label: "stv.bg.render", qos: .userInitiated)
+    private var renderWork: DispatchWorkItem?
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
     private static var dirURL: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
     }
 
     private static func fileURL(_ scheme: ColorScheme) -> URL? {
         dirURL?.appendingPathComponent(scheme == .dark ? "STVBackgroundDark.jpg" : "STVBackgroundLight.jpg")
+    }
+
+    /// 底层实际显示的那张（已含模糊与压暗）；还没渲染好时先用另一模式兜底。
+    func renderedImage(for scheme: ColorScheme) -> UIImage? {
+        scheme == .dark ? (renderedDark ?? renderedLight) : (renderedLight ?? renderedDark)
     }
 
     /// 浅色/深色没分别设置时，另一模式的图兜底，避免出现「开了背景却空白」。
@@ -77,6 +92,7 @@ final class AppBackgroundStore: ObservableObject {
             UserDefaults.standard.set(false, forKey: Self.enabledKey)
         }
         refreshActive()
+        scheduleRender()
     }
 
     /// 旧版本只有一张 `STVBackground.jpg`；升级后浅/深两套都空时把它继承过来，
@@ -98,6 +114,8 @@ final class AppBackgroundStore: ObservableObject {
 
     /// 给某个颜色模式设置背景图；`shared` 为真时两个模式共用同一张。
     func setImage(_ image: UIImage, scheme: ColorScheme, shared: Bool = false) {
+        // 原图先压到长边 1600px：既够整屏显示，又不让两张原图以几千万像素常驻内存。
+        let image = Self.downscaled(image)
         let reallyShared = shared || sharedImage
         if reallyShared {
             write(image, to: .light)
@@ -114,6 +132,7 @@ final class AppBackgroundStore: ObservableObject {
         }
         enabled = true
         refreshActive()
+        scheduleRender()
     }
 
     private func write(_ image: UIImage, to scheme: ColorScheme) {
@@ -132,8 +151,81 @@ final class AppBackgroundStore: ObservableObject {
             if let l = Self.fileURL(.light) { try? FileManager.default.removeItem(at: l) }
             if let dk = Self.fileURL(.dark) { try? FileManager.default.removeItem(at: dk) }
         }
+        if let scheme {
+            if scheme == .dark { renderedDark = nil } else { renderedLight = nil }
+        } else {
+            renderedLight = nil
+            renderedDark = nil
+        }
         if !hasImage { enabled = false }
         refreshActive()
+        scheduleRender()
+    }
+
+    // MARK: 预渲染（模糊 + 压暗一次算好）
+
+    /// 停手 0.22s 后再重建；连续拖动会被不断取消，只算最后一次。
+    private func scheduleRender() {
+        renderWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.rebuildRendered() }
+        renderWork = work
+        renderQueue.asyncAfter(deadline: .now() + 0.22, execute: work)
+    }
+
+    private func rebuildRendered() {
+        let b = blur
+        let dm = dim
+        DispatchQueue.main.async {
+            UserDefaults.standard.set(b, forKey: Self.blurKey)
+            UserDefaults.standard.set(dm, forKey: Self.dimKey)
+        }
+        for scheme in [ColorScheme.light, ColorScheme.dark] {
+            guard let source = (scheme == .dark ? (darkImage ?? lightImage) : (lightImage ?? darkImage)) else {
+                DispatchQueue.main.async { [weak self] in
+                    if scheme == .dark { self?.renderedDark = nil } else { self?.renderedLight = nil }
+                }
+                continue
+            }
+            // 浅色模式压暗弱一点，避免整屏发灰。
+            let composed = Self.compose(source, blur: b, dim: dm * (scheme == .dark ? 1.0 : 0.8))
+            DispatchQueue.main.async { [weak self] in
+                if scheme == .dark { self?.renderedDark = composed } else { self?.renderedLight = composed }
+            }
+        }
+    }
+
+    private static func compose(_ image: UIImage, blur: Double, dim: Double) -> UIImage? {
+        guard let ci = CIImage(image: image) else { return nil }
+        var out = ci
+        if blur > 0.2 {
+            // 半径按「图宽 / 屏宽」折算，缩放过的图和大图观感一致。
+            let radius = blur * max(1, image.size.width / 400)
+            out = ci.clampedToExtent()
+                .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: radius])
+                .cropped(to: ci.extent)
+        }
+        if dim > 0.001 {
+            let overlay = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: dim)).cropped(to: ci.extent)
+            out = overlay.composited(over: out)
+        }
+        guard let cg = ciContext.createCGImage(out, from: ci.extent) else { return nil }
+        return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    /// 长边超限就等比缩小（存在磁盘上的也是缩小后的图）。
+    private static func downscaled(_ image: UIImage, maxPixel: CGFloat = 1600) -> UIImage {
+        let w = image.size.width * image.scale
+        let h = image.size.height * image.scale
+        let longest = max(w, h)
+        guard longest > maxPixel, longest > 0 else { return image }
+        let ratio = maxPixel / longest
+        let target = CGSize(width: max(1, (w * ratio).rounded()), height: max(1, (h * ratio).rounded()))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
     }
 
     private func refreshActive() {
@@ -155,22 +247,17 @@ struct AppBackgroundLayer: View {
     @ObservedObject private var store = AppBackgroundStore.shared
     @Environment(\.colorScheme) private var scheme
 
-    /// 浅色模式下压暗弱一点，避免整屏发灰；深色模式按原强度压，保证白字可读。
-    private var scrim: Color {
-        Color.black.opacity(store.dim * (scheme == .dark ? 1.0 : 0.8))
-    }
-
     var body: some View {
         GeometryReader { geo in
-            if store.enabled, let image = store.resolvedImage(for: scheme) {
+            if store.enabled, let image = store.renderedImage(for: scheme) {
+                // 已经是「模糊 + 压暗」合成好的图：这里只负责铺满，不再实时模糊。
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
-                    .blur(radius: store.blur)
-                    .overlay(scrim)
                     .transition(.opacity)
+                    .animation(.easeOut(duration: 0.25), value: store.renderedImage(for: scheme) != nil)
             }
         }
         .ignoresSafeArea()
