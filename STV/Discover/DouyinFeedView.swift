@@ -815,7 +815,11 @@ struct DouyinFeedView: View {
             LazyVStack(spacing: 0) {
                 ForEach(model.items, id: \.id) { card in
                     slideView(card: card, active: isActive(card), bottomPad: bottomPad)
-                        .frame(width: size.width, height: max(size.height, 1))
+                        // 用容器自身高度定页高，不要拿外层 GeometryReader 的 size：
+                        // ScrollView 忽略安全区后会比 ZStack 高出底部一段，两者一对不上，
+                        // 分页吸附点就错位，滑两下就变成两页各露一半。
+                        .containerRelativeFrame(.vertical, alignment: .top)
+                        .containerRelativeFrame(.horizontal)
                         .id(card.id)
                 }
             }
@@ -1011,18 +1015,20 @@ struct DouyinFeedView: View {
                 }
             }
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: platform.symbol)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 15, weight: .semibold))
                 Text(platform.name)
-                    .font(.system(size: 12.5, weight: .heavy))
+                    .font(.system(size: 15, weight: .semibold))
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .opacity(0.7)
             }
             .foregroundStyle(themeIsGlass ? Color.white : Color.black.opacity(0.86))
-            .padding(.horizontal, 11)
-            .frame(height: 30)
+            // 和「发现」里的红果短剧页用同一套规格（AdaptiveChip：图标 15 / 字 15 / 左右 16 / 上下 8），
+            // 两页切来切去时胶囊不能忽大忽小。
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .background(platformMenuBackground)
         }
         .buttonStyle(.plain)
