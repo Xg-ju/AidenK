@@ -279,8 +279,13 @@ private struct PluginAccountsSection: View {
     }
 
     private var pluginSheet: some View {
-        NavigationStack {
-            ScrollView {
+        AppModalContainer(
+            title: "片源插件账号",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { showAllSheet = false }
+        ) {
+            Group {
                 if loginPlugins.isEmpty {
                     Text("装一个需要登录的片源插件后，这里可以管理它的账号。")
                         .dsFont(13, relativeTo: .footnote, role: .body)
@@ -296,12 +301,6 @@ private struct PluginAccountsSection: View {
                 }
             }
             .padding(16)
-            .background(STVTheme.bg)
-            .navigationTitle("片源插件账号")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("完成") { showAllSheet = false } }
-            }
         }
     }
 
@@ -459,14 +458,14 @@ private struct ProfileAppearanceSection: View {
                 })
                 .accessibilityIdentifier("profile.background")
                 .sheet(isPresented: $showBackground) {
-                    NavigationStack {
-                        ScrollView { AppBackgroundSettingsView().padding(16) }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("自定义背景")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showBackground = false } }
-                            }
+                    AppModalContainer(
+                        title: "自定义背景",
+                        cancelTitle: nil,
+                        confirmTitle: "完成",
+                        onConfirm: { showBackground = false }
+                    ) {
+                        AppBackgroundSettingsView()
+                            .padding(16)
                     }
                     .presentationDetents([.medium, .large])
                 }
@@ -479,14 +478,13 @@ private struct ProfileAppearanceSection: View {
                 })
                 .accessibilityIdentifier("profile.fonts")
                 .sheet(isPresented: $showFonts) {
-                    NavigationStack {
-                        ScrollView { AppFontSettingsView() }
-                            .background(STVTheme.bg.ignoresSafeArea())
-                            .navigationTitle("自定义字体")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showFonts = false } }
-                            }
+                    AppModalContainer(
+                        title: "自定义字体",
+                        cancelTitle: nil,
+                        confirmTitle: "完成",
+                        onConfirm: { showFonts = false }
+                    ) {
+                        AppFontSettingsView()
                     }
                     .presentationDetents([.medium, .large])
                 }

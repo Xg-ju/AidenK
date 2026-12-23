@@ -139,15 +139,12 @@ struct PlatformHomeView: View {
                         search.term = nil
                         reload()
                     } label: {
-                        Text(category.title)
-                            .font(.stv(14, weight: active ? .semibold : .regular))
-                            .foregroundStyle(active ? STVTheme.onAccent : STVTheme.text)
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
-                            .background(
-                                active ? AnyShapeStyle(STVTheme.accent) : AnyShapeStyle(STVTheme.glass),
-                                in: Capsule()
-                            )
+                        // 高度随字号自适应，放大字号不再裁字 / 撑破胶囊。
+                        AdaptiveChip(active: active) {
+                            Text(category.title)
+                                .font(.stv(14, weight: active ? .semibold : .regular))
+                                .foregroundStyle(active ? STVTheme.onAccent : STVTheme.text)
+                        }
                     }
                     .buttonStyle(.plain)
                 }
@@ -156,12 +153,11 @@ struct PlatformHomeView: View {
                         DS.tick()
                         showMe = true
                     } label: {
-                        Text("我的")
-                            .font(.stv(14, weight: .regular))
-                            .foregroundStyle(STVTheme.text)
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
-                            .background(STVTheme.glass, in: Capsule())
+                        AdaptiveChip {
+                            Text("我的")
+                                .font(.stv(14, weight: .regular))
+                                .foregroundStyle(STVTheme.text)
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("platform.me")
@@ -290,7 +286,12 @@ struct PlatformMeSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        AppModalContainer(
+            title: "我的",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { dismiss() }
+        ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     Image(systemName: platform.symbol)
@@ -328,15 +329,8 @@ struct PlatformMeSheet: View {
 
                 Text("登录信息只保存在本机，并会随 .idjbackup 一起备份。")
                     .font(.system(size: 11)).foregroundStyle(STVTheme.textTertiary)
-                Spacer()
             }
             .padding(16)
-            .background(STVTheme.bgSecondary.ignoresSafeArea())
-            .navigationTitle("我的")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { dismiss() } }
-            }
         }
         .presentationDetents([.height(340), .medium])
     }

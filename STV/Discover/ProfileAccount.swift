@@ -767,7 +767,7 @@ struct TagsEditorSheet: View {
                 }
                 .padding(16)
             }
-            .background(STVTheme.bgPrimary.ignoresSafeArea())
+            .background(STVTheme.sheet.ignoresSafeArea())
             .navigationTitle("个性标签")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -870,8 +870,12 @@ struct PlatformAccountsCard: View {
     // MARK: Sheet
 
     private var manageSheet: some View {
-        NavigationStack {
-            ScrollView {
+        AppModalContainer(
+            title: "平台账号",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { showManage = false }
+        ) {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -894,17 +898,10 @@ struct PlatformAccountsCard: View {
                         .foregroundStyle(STVTheme.tertiary)
                 }
                 .padding(16)
-            }
-            .background(STVTheme.bg.ignoresSafeArea())
-            .navigationTitle("平台账号")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { showManage = false } }
-            }
-            .sheet(item: $loginPlatform) { platform in
-                CoreLoginSheet(platform: platform)
-                    .onDisappear { Task { await refreshAuth() } }
-            }
+        }
+        .sheet(item: $loginPlatform) { platform in
+            CoreLoginSheet(platform: platform)
+                .onDisappear { Task { await refreshAuth() } }
         }
     }
 

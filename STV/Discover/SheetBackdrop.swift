@@ -24,7 +24,6 @@ final class SheetBackdrop {
 
     /// 当前挂着的背景层，以及它所在 VC 原本的底色（关闭时要还回去，不能把别人的 view 永久改透明）。
     private weak var currentVC: UIViewController?
-    private var currentView: BackdropView?
     private var originalColor: UIColor?
     private var originalOpaque = true
 
@@ -77,39 +76,42 @@ final class SheetBackdrop {
         ticker = nil
     }
 
+    /// 系统自己的弹层（相册选择器、图片裁剪、系统 alert、分享面板、文档选择器…）。
+    /// 这些一律不碰：以前会把它们的底色清成透明再塞一张背景图，结果就是
+    /// 「点头像 → 拉起相册 → 相册内容消失、整屏只剩背景大图」。
+    private static func isSystemContainer(_ vc: UIViewController) -> Bool {
+        if vc is UIAlertController { return true }
+        let name = String(describing: type(of: vc))
+        let blocked = ["PHPicker", "UIImagePicker", "UIDocumentPicker", "UIActivityViewController",
+                       "SFSafariViewController", "SFBrowser", "AVPlayerViewController",
+                       "QLPreviewController", "_UIDocumentPicker"]
+        return blocked.contains { name.contains($0) }
+    }
+
     private func refresh() {
-        guard enabled, let image else { removeCurrent(); return }
+        guard enabled else { removeCurrent(); return }
         guard let top = topPresented() else { removeCurrent(); return }
+        guard !Self.isSystemContainer(top) else { removeCurrent(); return }
         // 只处理「卡片式弹层」（iPad 的 formSheet、iPhone 的 pageSheet）。
         // 全屏 cover 分两种：透明对话框（要能看到它后面的页面）和阅读器/播放器（自带底色），
         // 往里塞背景会把原本的层级关系改坏，所以一律不动。
         let style = top.modalPresentationStyle
         guard style == .formSheet || style == .pageSheet else { removeCurrent(); return }
 
-        if let currentVC, currentVC === top, let currentView {
-            currentView.apply(image: image, blur: blur, dim: dim, dark: dark)
-            if currentView.superview !== top.view { top.view.insertSubview(currentView, at: 0) }
-            currentView.frame = top.view.bounds
-            return
-        }
+        // 这里**故意不再往弹层里画整屏背景图**：
+        // 弹层自己有不透明表面（AppModalContainer），任何内容为空的瞬间都不该露出「一张背景大图」。
+        // 只把系统自带的不透明底让出去，让弹层圆角外侧自然看到被压暗的底层页面。
+        if let currentVC, currentVC === top { return }
 
         removeCurrent()
-
-        let bd = BackdropView(image: image, blur: blur, dim: dim, dark: dark)
-        bd.frame = top.view.bounds
-        bd.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        bd.isUserInteractionEnabled = false
-        top.view.insertSubview(bd, at: 0)
         originalColor = top.view.backgroundColor
         originalOpaque = top.view.isOpaque
-        // presentation 自带的不透明底会盖住这张图，先让出去；内容里自己的半透明卡片照常叠在上面。
         top.view.backgroundColor = .clear
         top.view.isOpaque = false
         // sheet 里常包一层 NavigationStack，它自带的 UINavigationController 底色（深色下是纯黑）
-        // 同样会挡住背景。清到底色的只有 UIKit 容器，SwiftUI 画的底色不受影响。
+        // 同样会挡住底层。清到底色的只有 UIKit 容器，SwiftUI 画的底色不受影响。
         clearUIKitBackdrops(in: top, depth: 0)
         currentVC = top
-        currentView = bd
     }
 
     private func clearUIKitBackdrops(in vc: UIViewController, depth: Int) {
@@ -132,8 +134,6 @@ final class SheetBackdrop {
             vc.view.backgroundColor = originalColor
             vc.view.isOpaque = originalOpaque
         }
-        currentView?.removeFromSuperview()
-        currentView = nil
         currentVC = nil
         originalColor = nil
         originalOpaque = true
@@ -148,41 +148,6 @@ final class SheetBackdrop {
             depth += 1
         }
         return depth > 0 ? vc : nil
-    }
-}
-
-/// 背景本体：图片铺满 + 薄材质模糊 + 压暗，和主页面 `AppBackgroundLayer` 的层级顺序一致。
-private final class BackdropView: UIView {
-    private let imageView = UIImageView()
-    private let blurView = UIVisualEffectView(effect: nil)
-    private let dimView = UIView()
-
-    init(image: UIImage, blur: Double, dim: Double, dark: Bool) {
-        super.init(frame: .zero)
-        clipsToBounds = true
-        imageView.contentMode = .scaleAspectFill
-        imageView.clipsToBounds = true
-        addSubview(imageView)
-        addSubview(blurView)
-        addSubview(dimView)
-        apply(image: image, blur: blur, dim: dim, dark: dark)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        imageView.frame = bounds
-        blurView.frame = bounds
-        dimView.frame = bounds
-    }
-
-    func apply(image: UIImage, blur: Double, dim: Double, dark: Bool) {
-        imageView.image = image
-        // 0 就是「不要模糊」，否则薄材质也会平白糊一层。
-        let style: UIBlurEffect.Style = dark ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight
-        blurView.effect = blur > 0.5 ? UIBlurEffect(style: style) : nil
-        dimView.backgroundColor = UIColor.black.withAlphaComponent(dim * (dark ? 1.0 : 0.8))
     }
 }
 

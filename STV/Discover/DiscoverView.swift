@@ -89,20 +89,15 @@ struct PlatformDiscoverView: View {
                 }
             }
         } label: {
-            HStack(spacing: 6) {
+            // 平台名 + 平台图标，高度随字号自适应（不再写死 40pt，放大字号不裁字）。
+            AdaptiveChip(leadingSymbol: platform.symbol, symbolSize: 15, horizontalPadding: 16) {
                 Text(platform.name)
                     .dsFont(15, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(STVTheme.text)
-                    .lineLimit(1)
                 Image(systemName: "chevron.down")
                     .font(.stv(11, weight: .bold))
                     .foregroundStyle(STVTheme.tertiary)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 40)
-            .background(STVTheme.glass, in: Capsule())
-            .overlay(Capsule().stroke(STVTheme.glassBorder, lineWidth: 0.8))
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .fixedSize()

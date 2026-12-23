@@ -26,38 +26,28 @@ struct AccentPickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    preview
-                    wheel
-                    brightnessSlider
-                    hexField
-                    swatchGrid
-                    if let errorText {
-                        Text(errorText)
-                            .dsFont(12, relativeTo: .caption, role: .body)
-                            .foregroundStyle(STVTheme.danger)
-                            .padding(.horizontal, 2)
-                    }
-                    Text("最多 \(AppAccentStore.maxCustomColors) 个自定义色，合计 \(AppAccentStore.maxDots) 个色点。长按色点可以编辑或删除。")
-                        .dsFont(11, relativeTo: .caption2, role: .body)
-                        .foregroundStyle(STVTheme.textTertiary)
+        AppModalContainer(
+            title: editingHex == nil ? "添加颜色" : "编辑颜色",
+            onCancel: { dismiss() },
+            onConfirm: { commit() }
+        ) {
+            VStack(alignment: .leading, spacing: 16) {
+                preview
+                wheel
+                brightnessSlider
+                hexField
+                swatchGrid
+                if let errorText {
+                    Text(errorText)
+                        .dsFont(12, relativeTo: .caption, role: .body)
+                        .foregroundStyle(STVTheme.danger)
+                        .padding(.horizontal, 2)
                 }
-                .padding(16)
+                Text("最多 \(AppAccentStore.maxCustomColors) 个自定义色，合计 \(AppAccentStore.maxDots) 个色点。长按色点可以编辑或删除。")
+                    .dsFont(11, relativeTo: .caption2, role: .body)
+                    .foregroundStyle(STVTheme.textTertiary)
             }
-            .background(STVTheme.bgPrimary.ignoresSafeArea())
-            .navigationTitle(editingHex == nil ? "添加颜色" : "编辑颜色")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完成") { commit() }
-                        .fontWeight(.semibold)
-                }
-            }
+            .padding(16)
         }
         .presentationDetents([.large])
         .onAppear(perform: load)

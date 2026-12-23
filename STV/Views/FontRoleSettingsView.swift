@@ -4,10 +4,16 @@ import SwiftUI
 /// 未覆盖的角色一律跟随全局，修改全局字号或字体时同步刷新。
 struct FontRoleSettingsView: View {
     @ObservedObject private var roles = AppFontRoleStore.shared
+    @Environment(\.dismiss) private var dismiss
     @State private var editing: FontRole?
 
     var body: some View {
-        ScrollView {
+        AppModalContainer(
+            title: "局部字体设置",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { dismiss() }
+        ) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("局部设置优先于全局。选「跟随全局」的角色会随全局字体与字号即时刷新。")
                     .dsFont(12, relativeTo: .caption, role: .body)
@@ -38,12 +44,10 @@ struct FontRoleSettingsView: View {
                 }
             }
             .padding(.vertical, 16)
+            .padding(.bottom, 16)
         }
-        .background(STVTheme.bg.ignoresSafeArea())
-        .navigationTitle("局部字体设置")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { role in
-            NavigationStack { FontRoleEditorView(role: role) }
+            FontRoleEditorView(role: role)
                 .presentationDetents([.medium, .large])
         }
     }
@@ -85,7 +89,12 @@ struct FontRoleEditorView: View {
     private static let weightOptions: [Int] = [300, 400, 600, 800]
 
     var body: some View {
-        ScrollView {
+        AppModalContainer(
+            title: role.title,
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { dismiss() }
+        ) {
             VStack(alignment: .leading, spacing: 18) {
                 preview
 
@@ -134,14 +143,7 @@ struct FontRoleEditorView: View {
                 .padding(.horizontal, 16)
             }
             .padding(.vertical, 16)
-        }
-        .background(STVTheme.bg.ignoresSafeArea())
-        .navigationTitle(role.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button("完成") { dismiss() }
-            }
+            .padding(.bottom, 12)
         }
     }
 

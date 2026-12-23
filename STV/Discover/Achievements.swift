@@ -683,28 +683,25 @@ struct AchievementsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    filterRow
-                    LazyVGrid(columns: columns, spacing: 14) {
-                        ForEach(items) { spec in
-                            badgeCell(spec)
-                        }
+        AppModalContainer(
+            title: "成就徽章",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { dismiss() }
+        ) {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                filterRow
+                LazyVGrid(columns: columns, spacing: 14) {
+                    ForEach(items) { spec in
+                        badgeCell(spec)
                     }
                 }
-                .padding(16)
             }
-            .background(STVTheme.bgSecondary.ignoresSafeArea())
-            .navigationTitle("成就徽章")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { dismiss() } }
-            }
-            .sheet(item: $detail) { spec in
-                BadgeDetailSheet(spec: spec)
-            }
+            .padding(16)
+        }
+        .sheet(item: $detail) { spec in
+            BadgeDetailSheet(spec: spec)
         }
         // 弹窗自身的浅/深色跟 App 内主题一致（不是系统默认，也不写死深色）。
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
@@ -969,7 +966,7 @@ struct BadgeDetailSheet: View {
             Spacer(minLength: 0)
         }
         .padding(20)
-        .background(STVTheme.bgPrimary.ignoresSafeArea())
+        .background(STVTheme.sheet.ignoresSafeArea())
         .presentationDetents([.medium])
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
     }

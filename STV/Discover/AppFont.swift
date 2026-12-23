@@ -400,7 +400,7 @@ struct AppFontSettingsView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("font.roles.entry")
         .sheet(isPresented: $showRoles) {
-            NavigationStack { FontRoleSettingsView() }
+            FontRoleSettingsView()
                 .presentationDetents([.large])
         }
     }

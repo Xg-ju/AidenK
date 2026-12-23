@@ -18,9 +18,15 @@ struct ProfileBirthdaySheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+        AppModalContainer(
+            title: "生日",
+            onCancel: { dismiss() },
+            onConfirm: {
+                store.birthdayText = LocalProfileStore.dayFormatter.string(from: day)
+                dismiss()
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 16) {
                     DatePicker("生日", selection: $day, in: range, displayedComponents: .date)
                         .datePickerStyle(.compact)
                         .font(.system(size: 15))
@@ -52,21 +58,6 @@ struct ProfileBirthdaySheet: View {
                         .foregroundStyle(STVTheme.textTertiary)
                 }
                 .padding(16)
-                .padding(.bottom, 24)
-            }
-            .background(STVTheme.bgElevated.ignoresSafeArea())
-            .navigationTitle("生日")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("保存") {
-                        store.birthdayText = LocalProfileStore.dayFormatter.string(from: day)
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
         }
         .presentationDetents([.medium])
         .onAppear {
@@ -85,9 +76,13 @@ struct ProfileMBTISheet: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+        AppModalContainer(
+            title: "MBTI",
+            cancelTitle: nil,
+            confirmTitle: "完成",
+            onConfirm: { dismiss() }
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
                     LazyVGrid(columns: columns, spacing: 8) {
                         ForEach(LocalProfileStore.mbtiTypes, id: \.self) { type in
                             let on = store.mbti == type
@@ -123,14 +118,6 @@ struct ProfileMBTISheet: View {
                     }
                 }
                 .padding(16)
-                .padding(.bottom, 24)
-            }
-            .background(STVTheme.bgElevated.ignoresSafeArea())
-            .navigationTitle("MBTI")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) { Button("完成") { dismiss() } }
-            }
         }
         .presentationDetents([.medium, .large])
     }
@@ -162,47 +149,38 @@ struct ProfileShowcaseSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    previewCard
-                    profileGroup
-                    badgeGroup
-                    showGroup
-                    Text("改动会立刻应用到「我的」页；昵称与签名在点「保存」后提交。全部配置随 .idjbackup 一起备份。")
-                        .font(.system(size: 11))
-                        .foregroundStyle(STVTheme.textTertiary)
-                        .padding(.horizontal, 2)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                // 底部留足 24pt + 安全区，最后一项能完整滚出来点到。
-                .padding(.bottom, 24)
+        // 统一弹窗容器：标题栏与「取消 / 保存」固定在顶，只有中间内容滚动，卡片不透明不穿透。
+        AppModalContainer(
+            title: "个人资料与展示设置",
+            cancelTitle: "取消",
+            confirmTitle: "保存",
+            onCancel: {
+                if hasChanges { confirmDiscard = true } else { dismiss() }
+            },
+            onConfirm: { commit() }
+        ) {
+            VStack(alignment: .leading, spacing: 18) {
+                previewCard
+                profileGroup
+                badgeGroup
+                showGroup
+                Text("改动会立刻应用到「我的」页；昵称与签名在点「保存」后提交。全部配置随 .idjbackup 一起备份。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(STVTheme.textTertiary)
+                    .padding(.horizontal, 2)
             }
-            .background(STVTheme.bgElevated.ignoresSafeArea())
-            .navigationTitle("个人资料与展示设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") {
-                        if hasChanges { confirmDiscard = true } else { dismiss() }
-                    }
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("保存") { commit() }
-                        .fontWeight(.semibold)
-                }
-            }
-            .confirmationDialog("放弃未保存的修改？", isPresented: $confirmDiscard, titleVisibility: .visible) {
-                Button("放弃修改", role: .destructive) { dismiss() }
-                Button("继续编辑", role: .cancel) {}
-            }
-            .sheet(isPresented: $showAvatar) { AvatarEditorSheet() }
-            .sheet(isPresented: $showBirthday) { ProfileBirthdaySheet() }
-            .sheet(isPresented: $showMBTI) { ProfileMBTISheet() }
-            .sheet(isPresented: $showAllBadges) { AchievementsView() }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
         }
         .presentationDetents([.large])
+        .confirmationDialog("放弃未保存的修改？", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("放弃修改", role: .destructive) { dismiss() }
+            Button("继续编辑", role: .cancel) {}
+        }
+        .sheet(isPresented: $showAvatar) { AvatarEditorSheet() }
+        .sheet(isPresented: $showBirthday) { ProfileBirthdaySheet() }
+        .sheet(isPresented: $showMBTI) { ProfileMBTISheet() }
+        .sheet(isPresented: $showAllBadges) { AchievementsView() }
         .onAppear(perform: load)
         .dsToast($toast, icon: "info.circle.fill", bottom: 12)
     }

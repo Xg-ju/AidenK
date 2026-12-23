@@ -765,17 +765,25 @@ struct AvatarEditorSheet: View {
     }
 
     private func sheetContent(_ cropped: UIImage?) -> some View {
-        VStack(spacing: 0) {
-            header
-            AvatarCropCanvas(source: source, shape: shape, crop: $crop, frame: frame)
-                .frame(height: previewHeight)
-                .overlay(alignment: .bottomTrailing) { cameraButton.padding(10) }
-                .padding(.horizontal, 16)
-                .accessibilityIdentifier("profile.avatar.editor.preview")
-            zoomRow
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-            ScrollView {
+        // 统一弹窗容器：标题栏固定在顶，只有中间内容滚动，卡片自带不透明表面。
+        // 「无头像 / 已选图 / 裁剪中」都在同一个容器里换中间内容，不替换弹窗根视图，弹窗不会被解散。
+        AppModalContainer(
+            title: "头像",
+            onCancel: {
+                DS.tick()
+                dismiss()
+            },
+            onConfirm: { commit() }
+        ) {
+            VStack(spacing: 0) {
+                AvatarCropCanvas(source: source, shape: shape, crop: $crop, frame: frame)
+                    .frame(height: previewHeight)
+                    .overlay(alignment: .bottomTrailing) { cameraButton.padding(10) }
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("profile.avatar.editor.preview")
+                zoomRow
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
                 VStack(spacing: 12) {
                     shapeSection(cropped)
                     frameSection(cropped)
@@ -783,10 +791,9 @@ struct AvatarEditorSheet: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
-                .padding(.bottom, 16)
+                .padding(.bottom, 8)
             }
         }
-        .background(sheetBackground)
         .presentationDetents([.height(sheetHeight)])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(hasChanges)
@@ -828,56 +835,6 @@ struct AvatarEditorSheet: View {
             Text(errorText ?? "")
         }
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
-    }
-
-    // MARK: 顶栏
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Button {
-                DS.tick()
-                dismiss()
-            } label: {
-                Text("取消")
-                    .font(.stv(15))
-                    .foregroundStyle(STVTheme.textSecondary)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("取消，不保存")
-
-            Spacer(minLength: 0)
-
-            Text("头像")
-                .font(.stv(15, weight: .semibold))
-                .foregroundStyle(STVTheme.textPrimary)
-
-            Spacer(minLength: 0)
-
-            Button {
-                commit()
-            } label: {
-                Text("完成")
-                    .font(.stv(15, weight: .semibold))
-                    .foregroundStyle(STVTheme.accentPrimary)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("完成并保存头像")
-        }
-        .frame(height: 48)
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-    }
-
-    private var sheetBackground: some View {
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            STVTheme.sheet.opacity(STVTheme.isLiquidGlass ? 0.9 : 1)
-        }
-        .ignoresSafeArea()
     }
 
     // MARK: 右下角小相机

@@ -58,7 +58,7 @@ struct CoreLoginSheet: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .padding(16)
             }
-            .background(STVTheme.bg.ignoresSafeArea())
+            .background(STVTheme.sheet.ignoresSafeArea())
             .navigationTitle("登录\(platform.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -775,11 +775,6 @@ struct LiquidGlassButtonStyle: ButtonStyle {
 
 private struct LiquidSheetBackgroundModifier: ViewModifier {
     @Environment(\.appVisualTheme) private var visualTheme
-    @ObservedObject private var background = AppBackgroundStore.shared
-
-    /// 开了自定义背景：把系统给 sheet 的那层不透明底让出去，换成和主页面同一套底层背景
-    /// （图片 → 模糊 → 压暗）。背景只挂在 `.background`，不参与 sheet 内容的尺寸计算。
-    private var useCustomBackdrop: Bool { background.enabled && background.hasImage }
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -796,14 +791,10 @@ private struct LiquidSheetBackgroundModifier: ViewModifier {
 
     @ViewBuilder
     private func themed(_ content: Content) -> some View {
-        if useCustomBackdrop {
-            // 这里只把系统给 sheet 的不透明底让出去，图本身由 `SheetBackdrop` 铺在
-            // presented VC 的最底层——唯一来源。若这里再叠一层 `AppBackgroundLayer`，
-            // 同一张图会被画两遍、压暗也叠两次（dim 0.18 实际变 ~0.33），弹层会发闷。
-            content.compatPresentationBackground(Color.clear)
-        } else {
-            content.compatPresentationBackground(STVTheme.sheet)
-        }
+        // 弹窗必须自带不透明表面：曾经在自定义背景开启时把系统底让出去（clear），
+        // 结果弹层内容区整体透明、只剩整屏背景图、标题被滚走。现在统一用实底，
+        // 自定义背景只留在页面根层，不进弹窗。
+        content.compatPresentationBackground(STVTheme.sheet)
     }
 }
 
