@@ -198,7 +198,14 @@ enum STVTheme {
     static let thumb = rgba(light: (255, 255, 255, 1), dark: (255, 255, 255, 0.16))
     /// Floating bars (tab bar, sticky filter, play bar) under the blur.
     static let bar = rgba(light: (246, 245, 241, 0.84), dark: (16, 16, 20, 0.78))
-    static let sheet = rgba(light: (246, 245, 241, 1), dark: (20, 20, 24, 1))
+    /// 弹窗 / 面板表面。开着自定义背景时透明度和 `card` 走同一套比例（浅 0.72 / 深 0.52），
+    /// 让弹窗和卡片看起来是同一种材质；没开背景时仍然是实底，不给下层页面透出任何东西。
+    static var sheet: Color {
+        guard backgroundActive else {
+            return rgba(light: (246, 245, 241, 1), dark: (20, 20, 24, 1))
+        }
+        return rgba(light: (246, 245, 241, 0.72), dark: (20, 20, 24, 0.52))
+    }
     static let rail = rgba(light: (20, 20, 22, 0.035), dark: (255, 255, 255, 0.04))
     static let gold = rgba(light: (219, 154, 0, 1), dark: (255, 199, 64, 1))
     static let silver = rgba(light: (135, 147, 173, 1), dark: (199, 209, 230, 1))

@@ -791,9 +791,8 @@ private struct LiquidSheetBackgroundModifier: ViewModifier {
 
     @ViewBuilder
     private func themed(_ content: Content) -> some View {
-        // 弹窗必须自带不透明表面：曾经在自定义背景开启时把系统底让出去（clear），
-        // 结果弹层内容区整体透明、只剩整屏背景图、标题被滚走。现在统一用实底，
-        // 自定义背景只留在页面根层，不进弹窗。
+        // 弹窗自带表面：开背景时按 `STVTheme.sheet` 的半透比例，透出垫在窗口层的同一张背景图；
+        // 关背景时是实底。不能把系统底让成 clear——那会让内容区整体透明、只剩整屏图、标题被滚走。
         content.compatPresentationBackground(STVTheme.sheet)
     }
 }
