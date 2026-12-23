@@ -136,10 +136,15 @@ struct NumberedGrid: View {
     var numbered = true
     var hasMore = false
     var loading = false
+    /// 横版封面的平台页（如抖音）默认会切成「宽版 4 列」；置为 true 则一直复用海报网格列宽，
+    /// 和首页 / 分类 / 番剧等网格页保持同一套卡片宽度，不另起一套列数。
+    var forcePosterColumns = false
     var loadMore: () -> Void = {}
     @Environment(\.layoutMetrics) private var layout
     private var landscape: Bool { items.first?.isLandscapeCover ?? false }
-    private var cols: [GridItem] { landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10) }
+    private var cols: [GridItem] {
+        (landscape && !forcePosterColumns) ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10)
+    }
     var body: some View {
         // Three rows early, so the next page is usually there before the end of the list is.
         let trigger = items.dropLast(max(0, min(items.count - 1, cols.count * 3))).last?.id
