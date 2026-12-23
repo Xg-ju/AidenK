@@ -19,14 +19,35 @@ struct PlatformDiscoverView: View {
         platform.supportsCookieLogin && MyDouyinCoreBuiltin.isLinked
     }
 
+    /// 抖音走全屏视频流（内核直出 feed）；其它平台保持原有的网格形态。
+    private var usesImmersiveFeed: Bool {
+        platform.id == "douyin" && MyDouyinCoreBuiltin.isLinked
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            PlatformHomeView(platform: platform,
-                             search: search,
-                             showsOwnSearch: false,
-                             reloadToken: reloadToken)
+        Group {
+            if usesImmersiveFeed {
+                DouyinFeedView(
+                    platform: platform,
+                    onSwitchPlatform: { item in
+                        guard item.id != current else { return }
+                        search.clear()
+                        current = item.id
+                        AchievementCenter.shared.notePlatform(item.id)
+                    },
+                    onLogin: { showLogin = true }
+                )
                 .id(platform.id)
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    PlatformHomeView(platform: platform,
+                                     search: search,
+                                     showsOwnSearch: false,
+                                     reloadToken: reloadToken)
+                        .id(platform.id)
+                }
+            }
         }
         .background(STVTheme.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
