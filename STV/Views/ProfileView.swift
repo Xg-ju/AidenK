@@ -51,10 +51,9 @@ struct ProfileView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    // 卡片自带 16pt 内边距，这里补到 pagePadding，让左缘与标题对齐。
-                    .padding(.horizontal, layout.pagePadding - 16)
-                    .frame(maxWidth: 1240)
-                    .frame(maxWidth: .infinity)
+                    // 与「首页」同一套左右边距：卡片外框直接吃 pagePadding，
+                    // 不再减 16 也不再单写宽度上限，否则「我的」的卡片比别的页面窄一圈。
+                    .padding(.horizontal, layout.pagePadding)
                 } else {
                     VStack(alignment: .leading, spacing: 18) {
                         ProfileAccountSection()
@@ -66,9 +65,7 @@ struct ProfileView: View {
                         backupAndMaintenance
                         versionFooter
                     }
-                    .padding(.horizontal, layout.pagePadding - 16)
-                    .frame(maxWidth: layout.tier == .medium ? 740 : .infinity)
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, layout.pagePadding)
                 }
             }
             .padding(.top, 8).padding(.bottom, 24)
