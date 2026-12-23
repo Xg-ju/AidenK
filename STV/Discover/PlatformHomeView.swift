@@ -193,7 +193,7 @@ struct PlatformHomeView: View {
             )
             .padding(.top, 40)
         } else {
-            NumberedGrid(items: items, numbered: false, hasMore: hasMore, loading: loading, forcePosterColumns: true) { loadMore() }
+            NumberedGrid(items: items, numbered: false, hasMore: hasMore, loading: loading) { loadMore() }
                 .padding(.top, 4)
         }
     }
