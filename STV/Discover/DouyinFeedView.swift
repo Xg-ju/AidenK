@@ -418,9 +418,12 @@ private struct DouyinSlide: View {
             // 横视频放竖屏时上下会留边：这里不做死黑，用封面模糊铺底，
             // 和抖音一样是「画面外延被虚化」的氛围，而不是一块纯黑。
             .scaleEffect(playback.player == nil ? 1 : 1.14)
-            .blur(radius: playback.player == nil ? 0 : 20, opaque: true)
-            .saturation(playback.player == nil ? 1 : 1.3)
-            .opacity(playback.player == nil ? 1 : 0.98)
+            .blur(radius: playback.player == nil ? 0 : 26, opaque: true)
+            .saturation(playback.player == nil ? 1 : 0.9)
+            // DouDuo 的 DYCoverArt 把封面压到亮度 0.38 再铺底（宁暗勿亮），
+            // 不压暗的话上半屏会比画面亮，眼睛老被黑边吸过去。
+            .brightness(playback.player == nil ? 0 : -0.34)
+            .opacity(playback.player == nil ? 1 : 1)
         }
     }
 
@@ -499,12 +502,12 @@ private struct DouyinSlide: View {
             shareButton
         }
         .padding(.vertical, 8)
-        .frame(width: 54)
-        // 整列套一枚竖向玻璃胶囊（果多 / DouDuo 的右侧栏做法）：视频底色多变，
-        // 纯图标容易糊进画面；胶囊只包住内容，不撑到整屏高度。
+        // DouDuo 的 DYRailCapsule：玻璃胶囊本体 44 宽，外面再套一层 54 的列宽做对齐基准。
+        .frame(width: 44)
         .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 0.7))
+        .overlay(Capsule().stroke(.white.opacity(0.12), lineWidth: 0.7))
         .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+        .frame(width: 54)
         // 互动栏始终贴着文案块的下沿，不能垂直居中（居中会停在画面右侧中部）。
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.trailing, 12)
@@ -527,19 +530,19 @@ private struct DouyinSlide: View {
             // 内核的 CoreMediaCard 没有作者头像，只有作者名；拿视频封面冒充头像是假的，
             // 所以这里直接用作者名首字，和作者卡里的头像保持一致。
             avatarFallback
-                .frame(width: 40, height: 40)
+                .frame(width: 36, height: 36)
                 .clipShape(Circle())
                 .overlay(Circle().stroke(.white.opacity(0.94), lineWidth: 1.6))
 
             Image(systemName: "plus")
-                .font(.system(size: 9, weight: .black))
+                .font(.system(size: 8.5, weight: .black))
                 .foregroundStyle(.white)
-                .frame(width: 17, height: 17)
+                .frame(width: 16, height: 16)
                 .background(Color(red: 1.0, green: 0.23, blue: 0.36), in: Circle())
                 .overlay(Circle().stroke(.black.opacity(0.55), lineWidth: 1.4))
-                .offset(y: 8)
+                .offset(y: 7)
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, 5)
     }
 
     private var avatarFallback: some View {
@@ -564,7 +567,7 @@ private struct DouyinSlide: View {
                 .font(.system(size: 27, weight: .regular, design: .rounded))
                 .foregroundStyle(tint)
                 .frame(width: 34, height: 34)
-                .frame(width: 54, height: 50)
+                .frame(width: 44, height: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -578,7 +581,7 @@ private struct DouyinSlide: View {
                     .font(.system(size: 27, weight: .regular, design: .rounded))
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
-                    .frame(width: 54, height: 50)
+                    .frame(width: 44, height: 36)
                     .contentShape(Rectangle())
             }
         } else {
