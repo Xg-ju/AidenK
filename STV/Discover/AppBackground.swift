@@ -249,15 +249,26 @@ struct AppBackgroundLayer: View {
 
     var body: some View {
         GeometryReader { geo in
-            if store.enabled, let image = store.renderedImage(for: scheme) {
-                // 已经是「模糊 + 压暗」合成好的图：这里只负责铺满，不再实时模糊。
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
-                    .transition(.opacity)
-                    .animation(.easeOut(duration: 0.25), value: store.renderedImage(for: scheme) != nil)
+            if store.enabled {
+                // 预渲染图还没算好（刚换图、刚重启、CI 机器上 CIImage 合成失败）时，
+                // 直接退回原图并实时模糊一次。否则 `STVTheme.bg` 已经让页面透明了、
+                // 这里又没图可画，屏幕上就是一片黑——正是「开关说启用成功、页面却是黑的」。
+                let composed = store.renderedImage(for: scheme)
+                let fallback = store.resolvedImage(for: scheme)
+                if let image = composed ?? fallback {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                        // 只有兜底原图时才需要实时模糊；合成图本身已经是糊的。
+                        .blur(radius: composed == nil ? store.blur : 0)
+                        .overlay(
+                            Color.black.opacity(composed == nil ? store.dim : 0)
+                        )
+                        .transition(.opacity)
+                        .animation(.easeOut(duration: 0.25), value: image)
+                }
             }
         }
         .ignoresSafeArea()
