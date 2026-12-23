@@ -83,12 +83,20 @@ final class AppThemeStore: ObservableObject {
         }
     }
 
+    static let scrollTopKey = "stv.theme.showScrollTopButton"
+
+    /// 列表下滑后在右下角显示「返回顶部」悬浮按钮（外观与主题里的开关）。
+    @Published var showScrollTopButton: Bool {
+        didSet { UserDefaults.standard.set(showScrollTopButton, forKey: Self.scrollTopKey) }
+    }
+
     private init() {
         let d = UserDefaults.standard
         let savedVisual = d.string(forKey: Self.visualKey).flatMap(AppVisualTheme.init(rawValue:)) ?? AppVisualTheme.platformDefault
         let savedAppearance = d.string(forKey: Self.appearanceKey).flatMap(AppAppearanceMode.init(rawValue:)) ?? .system
         self.visualTheme = savedVisual
         self.appearance = savedAppearance
+        self.showScrollTopButton = d.object(forKey: Self.scrollTopKey) as? Bool ?? false
         Self.currentVisualTheme = savedVisual
     }
 
@@ -98,6 +106,8 @@ final class AppThemeStore: ObservableObject {
         let a = d.string(forKey: Self.appearanceKey).flatMap(AppAppearanceMode.init(rawValue:)) ?? .system
         if visualTheme != v { visualTheme = v }
         if appearance != a { appearance = a }
+        let scrollTop = d.object(forKey: Self.scrollTopKey) as? Bool ?? false
+        if showScrollTopButton != scrollTop { showScrollTopButton = scrollTop }
     }
 }
 

@@ -996,16 +996,16 @@ struct PinnedBadgesRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 7) {
                             ForEach(center.wornBadges) { spec in
-                                BadgeMedal(spec: spec, size: 24, lit: true, showsLock: false)
+                                BadgeMedal(spec: spec, size: 26, lit: true, showsLock: false)
                                     .accessibilityLabel(spec.name)
                             }
                         }
                         .padding(.horizontal, 1)
                         .padding(.vertical, 2)
                     }
-                    .frame(height: 30)
+                    .frame(height: 32)
                     .mask(
                         LinearGradient(stops: [
                             .init(color: .black, location: 0),

@@ -60,6 +60,8 @@ struct AppModalContainer<Content: View>: View {
         .compatPresentationBackground(Color.clear)
         // 弹窗配色跟 App 内主题一致，不跟随系统深浅色乱跳。
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)
+        // 柔和入场：底部卡片轻位移 + 淡入，柔和弹簧；开启「减弱动态效果」时直接显示。
+        .modalEntrance()
     }
 
     private var surface: Color {
@@ -138,4 +140,37 @@ struct AppModalGroup<Content: View>: View {
             )
             .padding(.horizontal, 14)
     }
+}
+
+
+// MARK: - 弹窗入场动画（柔和不闪断）
+
+private struct ModalEntranceModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var entered = false
+
+    func body(content: Content) -> some View {
+        content
+            // 只做位移 + 轻微缩放：不拿透明度当入场手段，避免极少数情况下 onAppear 未触发导致弹窗看不见。
+            .opacity(entered ? 1 : 0.86)
+            .scaleEffect(entered ? 1 : 0.97, anchor: .bottom)
+            .offset(y: entered ? 0 : 10)
+            .onAppear {
+                guard !entered else { return }
+                // 兜底：入场状态一定会在极短时间内落定，避免任何情况下停在半透明。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    if !entered { entered = true }
+                }
+                if reduceMotion {
+                    entered = true
+                } else {
+                    // response 0.36 / damping 0.86：轻位移 + 淡入，不弹跳过头。
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { entered = true }
+                }
+            }
+    }
+}
+
+extension View {
+    func modalEntrance() -> some View { modifier(ModalEntranceModifier()) }
 }

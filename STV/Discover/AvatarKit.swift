@@ -540,6 +540,38 @@ struct AvatarTile: View {
     }
 }
 
+// MARK: - 小相机徽标（账号卡 / 编辑弹窗共用）
+
+/// 头像右下角的小相机：半透明深色玻璃圆底 + 1.5pt 细描边 + 白色细线相机图标。
+/// 强调色只做极轻点缀（一圈很淡的 accent 外发光），不再用亮粉实心大圆 + 粗黑图标。
+/// 视觉直径 20～32pt，点击热区固定 44pt。
+struct AvatarCameraBadge: View {
+    var size: CGFloat = 22
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(.ultraThinMaterial)
+            Circle()
+                .fill(Color.black.opacity(0.34))
+            Image(systemName: "camera")
+                .font(.system(size: size * 0.44, weight: .regular))
+                .foregroundStyle(Color.white.opacity(0.94))
+        }
+        .frame(width: size, height: size)
+        .overlay(
+            Circle().strokeBorder(Color.white.opacity(0.52), lineWidth: 1.5)
+        )
+        .overlay(
+            // 强调色只在这里露面：一圈很淡的外描边。
+            Circle().strokeBorder(STVTheme.accentPrimary.opacity(0.28), lineWidth: 4).padding(-2.5)
+        )
+        .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
+        .frame(width: 44, height: 44)
+        .contentShape(Circle())
+    }
+}
+
 // MARK: - 裁剪画布（完整图片预览 + 图内形状裁剪框）
 
 /// - 图片按原图比例 scaledToFit 完整显示，画布底色用语义背景 / 毛玻璃，没有纯黑垫底；
@@ -719,6 +751,42 @@ private struct FixedMaskPath: Shape {
     }
 }
 
+// MARK: - 头像编辑草稿（切后台 / 拉起相册再返回都不丢）
+
+/// 编辑中的草稿放在稳定单例里，而不是弹窗的局部 @State：
+/// 切到别的 App、锁屏、拉起系统相册再回来，弹窗不会被重建，已选图 / 缩放 / 形状 / 头像框全都还在。
+final class AvatarDraftStore: ObservableObject {
+    static let shared = AvatarDraftStore()
+
+    /// 这一份草稿是否还在编辑中（提交或取消后置 false，下次打开重新从已保存头像载入）。
+    @Published var isActive = false
+    @Published var source: UIImage?
+    @Published var crop: AvatarCropParams = .default
+    @Published var shape: AvatarShape = .circle
+    @Published var frame: AvatarFrame = .none
+    @Published var pickedNewImage = false
+    @Published var clearedAvatar = false
+    @Published var baselineCrop: AvatarCropParams = .default
+
+    func begin(source: UIImage?, crop: AvatarCropParams, shape: AvatarShape, frame: AvatarFrame) {
+        self.source = source
+        self.crop = crop
+        self.shape = shape
+        self.frame = frame
+        pickedNewImage = false
+        clearedAvatar = false
+        baselineCrop = crop
+        isActive = true
+    }
+
+    func finish() {
+        isActive = false
+        source = nil
+        pickedNewImage = false
+        clearedAvatar = false
+    }
+}
+
 // MARK: - 头像编辑弹窗（小窗口，不铺满全屏）
 
 /// - 底部 Sheet 小窗，最大高度受限，保留安全边距；系统遮罩压暗底层页面，弹窗自身语义背景不透明穿透；
@@ -732,21 +800,49 @@ struct AvatarEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutMetrics) private var layout
 
-    @State private var source: UIImage?
-    @State private var crop: AvatarCropParams = .default
-    @State private var shape: AvatarShape = .circle
-    @State private var frame: AvatarFrame = .none
+    /// 编辑草稿放在稳定 Store 里：切后台 / 拉起系统相册再回来，弹窗与编辑进度都不丢。
+    @ObservedObject private var draft = AvatarDraftStore.shared
     @State private var pickerItem: PhotosPickerItem?
     @State private var toast: String?
     @State private var errorText: String?
-    @State private var pickedNewImage = false
-    /// 本次弹窗里点了「恢复默认头像」：取消不落盘，完成时才真正清掉。
-    @State private var clearedAvatar = false
-    @State private var didLoad = false
-    /// 打开弹窗时的裁剪参数基线：只用于判断「有没有真的改过」。
-    @State private var baselineCrop: AvatarCropParams = .default
     /// 长按缩放的重复定时器。
     @State private var repeatTimer: Timer?
+
+    // 以下读写都直接落到草稿 Store（View 自己不留临时状态）。
+    private var source: UIImage? {
+        get { draft.source }
+        nonmutating set { draft.source = newValue }
+    }
+    private var crop: AvatarCropParams {
+        get { draft.crop }
+        nonmutating set { draft.crop = newValue }
+    }
+    private var shape: AvatarShape {
+        get { draft.shape }
+        nonmutating set { draft.shape = newValue }
+    }
+    private var frame: AvatarFrame {
+        get { draft.frame }
+        nonmutating set { draft.frame = newValue }
+    }
+    private var pickedNewImage: Bool {
+        get { draft.pickedNewImage }
+        nonmutating set { draft.pickedNewImage = newValue }
+    }
+    /// 本次弹窗里点了「恢复默认头像」：取消不落盘，完成时才真正清掉。
+    private var clearedAvatar: Bool {
+        get { draft.clearedAvatar }
+        nonmutating set { draft.clearedAvatar = newValue }
+    }
+    /// 打开弹窗时的裁剪参数基线：只用于判断「有没有真的改过」。
+    private var baselineCrop: AvatarCropParams {
+        get { draft.baselineCrop }
+        nonmutating set { draft.baselineCrop = newValue }
+    }
+
+    private var cropBinding: Binding<AvatarCropParams> {
+        Binding(get: { draft.crop }, set: { draft.crop = $0 })
+    }
 
     private var screenHeight: CGFloat { layout.height > 320 ? layout.height : 844 }
     private var previewHeight: CGFloat { min(max(screenHeight * 0.32, 210), 330) }
@@ -771,12 +867,13 @@ struct AvatarEditorSheet: View {
             title: "头像",
             onCancel: {
                 DS.tick()
+                draft.finish()
                 dismiss()
             },
             onConfirm: { commit() }
         ) {
             VStack(spacing: 0) {
-                AvatarCropCanvas(source: source, shape: shape, crop: $crop, frame: frame)
+                AvatarCropCanvas(source: source, shape: shape, crop: cropBinding, frame: frame)
                     .frame(height: previewHeight)
                     .overlay(alignment: .bottomTrailing) { cameraButton.padding(10) }
                     .padding(.horizontal, 16)
@@ -841,12 +938,7 @@ struct AvatarEditorSheet: View {
 
     private var cameraButton: some View {
         PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
-            Image(systemName: "camera.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(STVTheme.accentPrimary)
-                .frame(width: 44, height: 44)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().stroke(STVTheme.glassBorderLine, lineWidth: 0.8))
+            AvatarCameraBadge(size: 30)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("更换头像图片")
@@ -1071,23 +1163,22 @@ struct AvatarEditorSheet: View {
     }
 
     private func loadExisting() {
-        guard !didLoad else { return }
-        didLoad = true
-        shape = store.avatarShape
-        frame = AvatarFrame.sanitized(store.avatarFrame.rawValue, shape: shape)
+        // 草稿还在（比如刚从相册 / 后台回来）：什么都不做，直接接着编辑。
+        guard !draft.isActive else { return }
+        let savedShape = store.avatarShape
+        let savedFrame = AvatarFrame.sanitized(store.avatarFrame.rawValue, shape: savedShape)
         // 优先用源图 + 上次归一化参数继续编辑；
         // 老数据只剩裁好的成品小图时，用它当源图（框取满整张，先保持原观感）。
+        var startSource: UIImage?
+        var startCrop = store.avatarCrop
         if let savedSource = store.avatarSource {
-            source = savedSource
-            crop = store.avatarCrop.clamped(for: savedSource.size)
+            startSource = savedSource
+            startCrop = store.avatarCrop.clamped(for: savedSource.size)
         } else if let legacy = store.avatar {
-            source = legacy
-            crop = AvatarCropParams(scale: 1, centerX: 0.5, centerY: 0.5)
-        } else {
-            source = nil
-            crop = store.avatarCrop
+            startSource = legacy
+            startCrop = AvatarCropParams(scale: 1, centerX: 0.5, centerY: 0.5)
         }
-        baselineCrop = crop
+        draft.begin(source: startSource, crop: startCrop, shape: savedShape, frame: savedFrame)
     }
 
     private func resetCrop() {
@@ -1099,6 +1190,7 @@ struct AvatarEditorSheet: View {
     }
 
     private func commit() {
+        defer { draft.finish() }
         guard let source, !clearedAvatar else {
             if clearedAvatar { store.removeAvatar() }
             store.avatarShape = shape

@@ -278,6 +278,8 @@ enum AppBackup {
             var accentColors: [String]? = nil
             var textScale: Double? = nil
             var fontRoles: String? = nil
+            /// 「外观与主题 → 返回顶部按钮」开关（1.0.48 起）。
+            var showScrollTopButton: Bool? = nil
         }
         struct ContentFilterData: Codable {
             var cjk: [String]
@@ -335,8 +337,14 @@ enum AppBackup {
             var mbti: String? = nil
             /// 「我的」页显示开关：nil = 旧备份没有该字段，保持本机现值。
             var showDays: Bool? = nil
-            var showTraits: Bool? = nil
+            var showStreak: Bool? = nil
+            var showBirthdayDate: Bool? = nil
+            var showZodiac: Bool? = nil
+            var showMBTI: Bool? = nil
             var showBadgeRow: Bool? = nil
+            /// 1.0.47 及更早的合并开关：只在还原旧备份时用来铺三个独立开关。
+            var showTraits: Bool? = nil
+            /// 已移除的「观看历史分组」开关：只为能解出旧备份而保留，不还原。
             var showHistoryGroup: Bool? = nil
         }
         var profile: ProfileData? = nil
@@ -1231,7 +1239,8 @@ enum AppBackup {
             accentCustom: AppAccentStore.shared.customHex,
             accentColors: AppAccentStore.shared.customColors,
             textScale: Double(AppTextStore.shared.scaleValue),
-            fontRoles: AppFontRoleStore.shared.exportJSONString()
+            fontRoles: AppFontRoleStore.shared.exportJSONString(),
+            showScrollTopButton: AppThemeStore.shared.showScrollTopButton
         )
 
         // Generic plugin login account profiles
@@ -1305,9 +1314,11 @@ enum AppBackup {
                 birthday: LocalProfileStore.shared.birthdayText,
                 mbti: LocalProfileStore.shared.mbti,
                 showDays: LocalProfileStore.shared.showDays,
-                showTraits: LocalProfileStore.shared.showTraits,
-                showBadgeRow: LocalProfileStore.shared.showBadgeRow,
-                showHistoryGroup: LocalProfileStore.shared.showHistoryGroup
+                showStreak: LocalProfileStore.shared.showStreak,
+                showBirthdayDate: LocalProfileStore.shared.showBirthdayDate,
+                showZodiac: LocalProfileStore.shared.showZodiac,
+                showMBTI: LocalProfileStore.shared.showMBTI,
+                showBadgeRow: LocalProfileStore.shared.showBadgeRow
             )
         )
     }
@@ -1338,9 +1349,18 @@ enum AppBackup {
                 LocalProfileStore.shared.mbti = LocalProfileStore.mbtiTypes.contains(mbti) ? mbti : nil
             }
             if let value = profile.showDays { LocalProfileStore.shared.showDays = value }
-            if let value = profile.showTraits { LocalProfileStore.shared.showTraits = value }
+            if let value = profile.showStreak { LocalProfileStore.shared.showStreak = value }
+            // 旧备份只有合并的「生日 / 星座 / MBTI」开关：按它铺到三个独立开关上。
+            if let legacy = profile.showTraits {
+                LocalProfileStore.shared.showBirthdayDate = profile.showBirthdayDate ?? legacy
+                LocalProfileStore.shared.showZodiac = profile.showZodiac ?? legacy
+                LocalProfileStore.shared.showMBTI = profile.showMBTI ?? legacy
+            } else {
+                if let value = profile.showBirthdayDate { LocalProfileStore.shared.showBirthdayDate = value }
+                if let value = profile.showZodiac { LocalProfileStore.shared.showZodiac = value }
+                if let value = profile.showMBTI { LocalProfileStore.shared.showMBTI = value }
+            }
             if let value = profile.showBadgeRow { LocalProfileStore.shared.showBadgeRow = value }
-            if let value = profile.showHistoryGroup { LocalProfileStore.shared.showHistoryGroup = value }
             // 源图 + 归一化参数重新渲染：还原后打开弹窗仍可改形状、调裁剪，而不是只剩一张裁好的小图。
             if let data = profile.avatarSourceJPEG, !data.isEmpty {
                 let crop = AvatarCropParams(
@@ -1689,6 +1709,12 @@ enum AppBackup {
             if let json = ap.fontRoles, let data = json.data(using: .utf8),
                let map = try? JSONDecoder().decode([String: FontRoleOverride].self, from: data) {
                 AppFontRoleStore.persistFromBackup(map)
+            }
+            // 返回顶部按钮开关：旧备份没有这个字段就保持本机现值。
+            if let value = ap.showScrollTopButton,
+               d.object(forKey: AppThemeStore.scrollTopKey) as? Bool != value {
+                d.set(value, forKey: AppThemeStore.scrollTopKey)
+                AppThemeStore.shared.reloadFromDefaults()
             }
             AppAccentStore.shared.reloadFromDefaults()
             AppTextStore.shared.reloadFromDefaults()

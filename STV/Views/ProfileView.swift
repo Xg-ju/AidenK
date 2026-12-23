@@ -36,7 +36,7 @@ struct ProfileView: View {
                     EqualHSplit(spacing: 20) {
                         VStack(alignment: .leading, spacing: 18) {
                             ProfileAccountSection()
-                            ProfileLibrary(compactGrid: true)
+                            ProfileLibrary()
                             // 账号管理：平台账号 + 片源插件账号合成一张卡，放在「我的收藏」下方、「外观与主题」上方。
                             AccountManagementCard(message: $message, loginPluginID: $loginPluginID)
                             ProfileLinks(refreshTick: refreshTick)
@@ -77,6 +77,7 @@ struct ProfileView: View {
             .compatScrollContent()
         }
         .scrollIndicators(.hidden)
+        .scrollTopButton()
         .dsStatusFade()
         .dsAmbient(cool: true)
         .toolbar(.hidden, for: .navigationBar)
@@ -366,43 +367,137 @@ private struct PluginAccountsSection: View {
 }
 
 private struct ProfileLibrary: View {
-    var compactGrid = false
     @ObservedObject private var library = LibraryStore.shared
-    @ObservedObject private var profile = LocalProfileStore.shared
-    @Environment(\.layoutMetrics) private var layout
+
     var body: some View {
-        let watching = Array(library.continueWatching.prefix(10)), favorites = library.favorites
-        let preview = Array(favorites.prefix(6))
-        let landscape = preview.first?.isLandscapeCover ?? false
-        let cols: [GridItem] = compactGrid
-            ? Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: landscape ? 2 : 3)
-            : (landscape ? layout.wideGridItems(spacing: 10) : layout.posterGridItems(spacing: 10))
-        if !watching.isEmpty { ContinueRow(items: watching) }
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "我的收藏") {
-                NavigationLink(value: Route.favorites) { MoreLabel(title: favorites.isEmpty ? "管理" : "管理 · \(favorites.count)") }.buttonStyle(.plain)
-            }
-            if favorites.isEmpty {
-                Text("在详情页或播放页点 ♥ 收藏").dsFont(14, relativeTo: .subheadline).foregroundStyle(STVTheme.secondary).padding(.horizontal, 16)
-            } else {
-                LazyVGrid(columns: cols, spacing: 14) {
-                    ForEach(preview) { s in
-                        FavoriteManageCell(series: s, landscape: landscape) {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            withAnimation(DS.select) { library.removeFavorite(s) }
-                        }
+        let watching = library.continueWatching
+        let favorites = library.favorites
+        VStack(alignment: .leading, spacing: 20) {
+            // 「继续观看」「观看历史」「我的收藏」三组同级同款：标题 + 右侧入口 + 单行横滑，直接浮在背景上。
+            if !watching.isEmpty {
+                ProfilePosterRow(title: "继续观看") {
+                    NavigationLink(value: Route.history) { MoreLabel() }.buttonStyle(.plain)
+                } content: {
+                    ForEach(watching.prefix(10)) { p in
+                        WatchProgressCard(progress: p)
                     }
+                }
+            }
+
+            if !watching.isEmpty {
+                ProfilePosterRow(title: "观看历史") {
+                    NavigationLink(value: Route.history) {
+                        MoreLabel(title: "全部 · \(watching.count)")
+                    }.buttonStyle(.plain)
+                } content: {
+                    ForEach(watching.prefix(10)) { p in
+                        WatchProgressCard(progress: p)
+                    }
+                }
+            }
+
+            ProfilePosterRow(title: "我的收藏") {
+                NavigationLink(value: Route.favorites) {
+                    MoreLabel(title: favorites.isEmpty ? "管理" : "管理 · \(favorites.count)")
+                }.buttonStyle(.plain)
+            } content: {
+                if favorites.isEmpty {
+                    Text("在详情页或播放页点 ♥ 收藏")
+                        .dsFont(13, relativeTo: .footnote, role: .body)
+                        .foregroundStyle(STVTheme.textTertiary)
+                        .padding(.horizontal, 16)
+                        .frame(height: 60, alignment: .leading)
+                } else {
+                    ForEach(favorites.prefix(10)) { s in
+                        FavoritePosterCard(series: s)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 我的页三组共用的一行：标题（✦ + 手绘下划线，来自 DSSectionHeader）+ 右侧「全部 / 管理」，下面一条横向滚动。
+private struct ProfilePosterRow<More: View, Content: View>: View {
+    let title: String
+    @ViewBuilder var more: More
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DSSectionHeader(title: title) { more }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    content
                 }
                 .padding(.horizontal, 16)
             }
+            .compatScrollBounceBasedOnSize(axes: .horizontal)
         }
-        DSSection(separatorInset: 58) {
-            if profile.showHistoryGroup {
-                DSLinkRow("观看历史", route: Route.history, icon: "clock.arrow.circlepath", value: watching.isEmpty ? nil : "\(library.continueWatching.count)")
+    }
+}
+
+/// 继续观看 / 观看历史用的小卡：竖版封面 + 进度 + 集数 + 标题，尺寸统一。
+private struct WatchProgressCard: View {
+    let progress: WatchProgress
+    @Environment(\.zoomNS) private var ns
+
+    var body: some View {
+        NavigationLink(value: Route.series(progress.series)) {
+            VStack(alignment: .leading, spacing: 6) {
+                CoverView(url: progress.series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
+                    .frame(width: 112, height: 150)
+                    .overlay {
+                        LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
+                            .allowsHitTesting(false)
+                    }
+                    .overlay(alignment: .bottom) {
+                        VStack(spacing: 5) {
+                            Text(progress.resumeLabel).font(.stv(11, weight: .semibold)).foregroundStyle(.white)
+                            DSProgressBar(value: progress.fraction, track: .white.opacity(0.25))
+                        }
+                        .padding(.horizontal, 8).padding(.bottom, 8)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .zoomSource(progress.series.id, ns)
+                Text(progress.series.title)
+                    .font(.stv(12, weight: .medium))
+                    .foregroundStyle(STVTheme.text)
+                    .lineLimit(1)
+                    .frame(width: 112, alignment: .leading)
             }
-            DSLinkRow("剧星榜", route: Route.actorRank, icon: "star.circle")
-            DSLinkRow("我的收藏", route: Route.favorites, icon: "heart", value: "\(favorites.count)")
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressScale(scale: 0.97))
+        .contextMenu {
+            Button("删除观看记录", systemImage: "trash", role: .destructive) {
+                LibraryStore.shared.removeProgress(progress.series)
+            }
+        }
+    }
+}
+
+/// 我的收藏用的小卡：同样 112×150 竖版海报 + 标题，圆角与间距和上面两组一致。
+private struct FavoritePosterCard: View {
+    let series: HGSeries
+    @Environment(\.zoomNS) private var ns
+
+    var body: some View {
+        NavigationLink(value: Route.series(series)) {
+            VStack(alignment: .leading, spacing: 6) {
+                CoverView(url: series.cover, corner: 0, maxPixelSize: CoverPixels.poster)
+                    .frame(width: 112, height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .zoomSource(series.id, ns)
+                Text(series.title)
+                    .font(.stv(12, weight: .medium))
+                    .foregroundStyle(STVTheme.text)
+                    .lineLimit(1)
+                    .frame(width: 112, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale(scale: 0.97))
     }
 }
 
@@ -411,13 +506,9 @@ private struct ProfileAppearanceSection: View {
     @ObservedObject private var fonts = AppFontStore.shared
     @ObservedObject private var accent = AppAccentStore.shared
     @ObservedObject private var background = AppBackgroundStore.shared
-    @ObservedObject private var profile = LocalProfileStore.shared
     @State private var showBackground = false
     @State private var showFonts = false
-    @State private var showShowcase = false
-    @State private var showPicker = false
-    @State private var editingHex: String?
-    @State private var toast: String?
+    @State private var showPalette = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -441,14 +532,56 @@ private struct ProfileAppearanceSection: View {
                     label: \.title,
                     idPrefix: "profile.appearance"
                 )
+
+                // 浅/深色分段控件正下方：返回顶部按钮开关（在「自定义高亮」上面一行）。
+                Divider().overlay(STVTheme.hairline)
+                HStack(spacing: 12) {
+                    IconWell(systemName: "arrow.up.to.line", size: 32, corner: 10,
+                             tint: STVTheme.accent, ground: STVTheme.accentSoft)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("返回顶部按钮")
+                            .dsFont(16, .medium, role: .body)
+                            .foregroundStyle(STVTheme.text)
+                        Text("列表下滑后在右下角显示")
+                            .dsFont(12, relativeTo: .caption, role: .body)
+                            .foregroundStyle(STVTheme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle("", isOn: $theme.showScrollTopButton)
+                        .labelsHidden()
+                        .tint(STVTheme.accentPrimary)
+                        .accessibilityLabel("返回顶部按钮")
+                }
+                .padding(.top, 2)
+                .accessibilityIdentifier("profile.scrollTop.toggle")
             }
             .padding(14)
             .dsCard(20)
             .padding(.horizontal, 16)
 
-            // 一张卡里按行排：自定义高亮 → 自定义背景 → 自定义字体 → 显示设置。
+            // 一张卡里按行排：自定义高亮 → 自定义背景 → 自定义字体。
             DSSection(separatorInset: 58) {
-                accentRow
+                // 标准设置行：图标 + 标题 + 当前色小圆点 + 色名 + 箭头（不再在卡片里铺整排色点）。
+                DSRow(title: "自定义高亮", icon: "paintpalette") {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(accent.displayColor)
+                            .frame(width: 14, height: 14)
+                            .overlay(Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8))
+                        Text(accent.title)
+                            .dsFont(14, relativeTo: .subheadline, role: .body)
+                            .foregroundStyle(STVTheme.secondary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.stv(12, weight: .semibold))
+                            .foregroundStyle(STVTheme.tertiary)
+                    }
+                }
+                .onTapGesture {
+                    DS.tick()
+                    showPalette = true
+                }
+                .accessibilityIdentifier("profile.accent.row")
 
                 DSRow("自定义背景", icon: "photo.on.rectangle.angled",
                       value: background.enabled && background.hasImage ? "已开启" : "未开启", chevron: true,
@@ -489,231 +622,9 @@ private struct ProfileAppearanceSection: View {
                     .presentationDetents([.medium, .large])
                 }
 
-                DSRow("显示设置", icon: "eye",
-                      subtitle: "使用天数、生日与 MBTI、佩戴徽章行、观看历史分组",
-                      value: stringsSummary, chevron: true,
-                      action: {
-                    DS.tick()
-                    showShowcase = true
-                })
-                .accessibilityIdentifier("profile.showcase")
             }
         }
-        .sheet(isPresented: $showPicker, onDismiss: { editingHex = nil }) {
-            AccentPickerSheet(editingHex: editingHex)
-        }
-        .sheet(isPresented: $showShowcase) { ProfileShowcaseSheet() }
-        .dsToast($toast, icon: "info.circle.fill", bottom: 12)
-    }
-
-    private var stringsSummary: String {
-        let on = profile.showFlagsEnabledCount
-        let total = LocalProfileStore.showFlagCount
-        return on == total ? "全部显示" : "\(on)/\(total) 显示"
-    }
-
-    // MARK: 自定义高亮（一行色点）
-
-    /// 一行色点：智能色 + 预设色 + 自定义色，彩虹圈固定在行末（不随色点滚走）。
-    /// 不显示颜色名称文字，选中状态全靠外圈描边 + 对勾；长按可编辑 / 删除 / 恢复默认。
-    private var accentRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("自定义高亮")
-                .dsFont(14, .medium, role: .body)
-                .foregroundStyle(STVTheme.textPrimary)
-
-            HStack(spacing: 6) {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 0) {
-                            smartDot
-                            ForEach(AppAccentStore.presets) { preset in
-                                accentDot(preset)
-                            }
-                            ForEach(accent.customColors, id: \.self) { hex in
-                                customAccentDot(hex)
-                                    .id(hex)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    .frame(height: 48)
-                    .onChange(of: accent.customColors) { colors in
-                        guard let last = colors.last else { return }
-                        // 等新色点渲染完再滚，否则滚不到新位置。
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) {
-                                proxy.scrollTo(last, anchor: .trailing)
-                            }
-                        }
-                    }
-                }
-
-                rainbowButton
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-        .accessibilityIdentifier("profile.accent.row")
-    }
-
-    private var smartDot: some View {
-        Button {
-            DS.tick()
-            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.selectSmart() }
-        } label: {
-            dotFace(fill: AppAccentStore.smartFill, on: accent.isSmartSelected, symbol: "wand.and.stars")
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button {
-                restoreDefault()
-            } label: {
-                Label("恢复默认高亮", systemImage: "arrow.counterclockwise")
-            }
-            .disabled(accent.isDefault)
-        }
-        .accessibilityLabel("智能高亮，跟随背景图")
-        .accessibilityAddTraits(accent.isSmartSelected ? .isSelected : [])
-        .accessibilityIdentifier("profile.accent.smart")
-    }
-
-    private func accentDot(_ preset: AppAccentStore.Preset) -> some View {
-        let on = accent.selectedID == preset.id
-        let fill = AppAccentStore.fill(for: preset)
-        return Button {
-            DS.tick()
-            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.select(preset.id) }
-        } label: {
-            dotFace(fill: fill, on: on)
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button {
-                restoreDefault()
-            } label: {
-                Label("恢复默认高亮", systemImage: "arrow.counterclockwise")
-            }
-            .disabled(accent.isDefault)
-        }
-        .accessibilityLabel(preset.title)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("profile.accent.\(preset.id)")
-    }
-
-    /// 自定义色块：长按可编辑 / 删除（预设色不提供删除）。
-    private func customAccentDot(_ hex: String) -> some View {
-        let on = accent.isSelected(hex: hex)
-        let fill = AppAccentStore.fill(forHex: hex)
-        return Button {
-            DS.tick()
-            withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.selectCustom(hex) }
-        } label: {
-            dotFace(fill: fill, on: on)
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button {
-                DS.tick()
-                editingHex = hex
-                showPicker = true
-            } label: {
-                Label("编辑颜色", systemImage: "pencil")
-            }
-            Button(role: .destructive) {
-                DS.tick()
-                withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.deleteCustom(hex) }
-            } label: {
-                Label("删除这个颜色", systemImage: "trash")
-            }
-            Divider()
-            Button {
-                restoreDefault()
-            } label: {
-                Label("恢复默认高亮", systemImage: "arrow.counterclockwise")
-            }
-            .disabled(accent.isDefault)
-        }
-        .accessibilityLabel("自定义色 \(hex)")
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("profile.accent.custom.\(hex)")
-    }
-
-    /// 色点本体：视觉直径 24pt，点击热区 44pt；选中加外圈描边 + 对勾。
-    private func dotFace(fill: Color, on: Bool, symbol: String? = nil) -> some View {
-        ZStack {
-            Circle()
-                .fill(fill)
-                .overlay { Circle().strokeBorder(STVTheme.cardBorder, lineWidth: 0.8) }
-                .frame(width: 24, height: 24)
-            if let symbol, !on {
-                Image(systemName: symbol)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(onColor(for: fill).opacity(0.85))
-            }
-            if on {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .heavy))
-                    .foregroundStyle(onColor(for: fill))
-            }
-        }
-        .frame(width: 44, height: 44)
-        .overlay {
-            if on {
-                Circle().strokeBorder(STVTheme.textPrimary, lineWidth: 1.6).frame(width: 31, height: 31)
-            }
-        }
-        .contentShape(Rectangle())
-    }
-
-    /// 彩虹圈取色：行末固定入口，达上限时给提示而不是没反应。
-    private var rainbowButton: some View {
-        Button {
-            DS.tick()
-            guard accent.canAddCustom else {
-                toast = "最多添加 \(AppAccentStore.maxCustomColors) 个自定义颜色，长按色点可删除"
-                return
-            }
-            editingHex = nil
-            showPicker = true
-        } label: {
-            ZStack {
-                Circle()
-                    .strokeBorder(
-                        AngularGradient(
-                            colors: [Color(red: 1, green: 0.23, blue: 0.19), .orange, .yellow,
-                                     .green, .cyan, .blue, .purple, Color(red: 1, green: 0.23, blue: 0.19)],
-                            center: .center
-                        ),
-                        lineWidth: 2.4
-                    )
-                    .frame(width: 24, height: 24)
-                Circle()
-                    .fill(accent.displayColor)
-                    .frame(width: 13, height: 13)
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("添加颜色")
-        .accessibilityIdentifier("profile.accent.picker")
-    }
-
-    private func restoreDefault() {
-        DS.tick()
-        withAnimation(DS.motion(DS.select, reduce: reduceMotion)) { accent.reset() }
-    }
-
-    /// 色块上的对勾 / 图标颜色：按底色亮度选黑 / 白，保证对比度。
-    private func onColor(for fill: Color) -> Color {
-        let style: UIUserInterfaceStyle = (scheme == ColorScheme.dark) ? UIUserInterfaceStyle.dark : UIUserInterfaceStyle.light
-        let resolved = UIColor(fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        guard resolved.getRed(&r, green: &g, blue: &b, alpha: &a) else { return .white }
-        let luma = 0.299 * r + 0.587 * g + 0.114 * b
-        return luma > 0.62 ? Color(white: 0.05) : .white
+        .sheet(isPresented: $showPalette) { AccentPaletteSheet() }
     }
 
     private func themeTile(_ option: AppVisualTheme) -> some View {

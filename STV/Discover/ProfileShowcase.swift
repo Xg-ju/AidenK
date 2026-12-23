@@ -187,40 +187,12 @@ struct ProfileShowcaseSheet: View {
 
     // MARK: 预览
 
+    /// 实时预览：直接复用主页那张资料卡（同一个组件、同一套开关逻辑），改开关立刻能看到效果。
     private var previewCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            AvatarView(size: 52)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(store.nickname)
-                    .dsFont(18, .heavy, relativeTo: .headline)
-                    .foregroundStyle(STVTheme.textPrimary)
-                    .lineLimit(1)
-                Text(store.signature.isEmpty ? "还没有个性签名" : store.signature)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(STVTheme.textSecondary)
-                    .lineLimit(2)
-                Text(traitsPreview)
-                    .font(.system(size: 11))
-                    .monospacedDigit()
-                    .foregroundStyle(STVTheme.textTertiary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(STVTheme.bgCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .strokeBorder(STVTheme.borderSubtle, lineWidth: 0.8))
-        .accessibilityIdentifier("showcase.preview")
-    }
-
-    private var traitsPreview: String {
-        var parts: [String] = []
-        if let day = store.birthdayText {
-            parts.append("🎂 \(day) \(store.zodiac ?? "")")
-        }
-        if let mbti = store.mbti { parts.append(mbti) }
-        return parts.isEmpty ? "还没设置生日与 MBTI" : parts.joined(separator: " · ")
+        ProfileAccountSection(embedded: true)
+            .disabled(true)   // 预览只作展示，点击交给下面的实际设置行
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("showcase.preview")
     }
 
     // MARK: 资料
@@ -356,8 +328,6 @@ struct ProfileShowcaseSheet: View {
             .padding(12)
             .background(STVTheme.glassBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            toggleRow("主页佩戴徽章行", subtitle: "关掉后账号卡不再显示徽章那一行", isOn: $store.showBadgeRow)
-
             Button {
                 DS.tick()
                 showAllBadges = true
@@ -426,9 +396,12 @@ struct ProfileShowcaseSheet: View {
 
     private var showGroup: some View {
         group("显示") {
-            toggleRow("使用天数 / 连续天数", subtitle: "昵称旁边的轻胶囊", isOn: $store.showDays)
-            toggleRow("生日 / 星座 / MBTI", subtitle: "资料区第三行", isOn: $store.showTraits)
-            toggleRow("观看历史分组", subtitle: "「我的收藏」里的观看历史入口", isOn: $store.showHistoryGroup)
+            toggleRow("显示已使用天数", subtitle: "昵称旁边的「已使用 N 天」", isOn: $store.showDays)
+            toggleRow("显示连续天数", subtitle: "昵称旁边的「连续 N 天」", isOn: $store.showStreak)
+            toggleRow("显示生日日期", subtitle: "资料区第三行里的 YYYY-MM-DD", isOn: $store.showBirthdayDate)
+            toggleRow("显示星座", subtitle: "关掉日期后只留星座就是「仅显示星座」", isOn: $store.showZodiac)
+            toggleRow("显示 MBTI", subtitle: "资料区第三行里的 16 型", isOn: $store.showMBTI)
+            toggleRow("显示已佩戴徽章行", subtitle: "账号卡底部那一行徽章", isOn: $store.showBadgeRow)
         }
     }
 

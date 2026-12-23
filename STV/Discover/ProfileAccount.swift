@@ -73,12 +73,18 @@ final class LocalProfileStore: ObservableObject {
     private static let birthdayKey = "stv.profile.birthday"
     private static let mbtiKey = "stv.profile.mbti"
     private static let showDaysKey = "stv.profile.showDays"
-    private static let showTraitsKey = "stv.profile.showTraits"
+    private static let showStreakKey = "stv.profile.showStreak"
+    private static let showBirthdayDateKey = "stv.profile.showBirthdayDate"
+    private static let showZodiacKey = "stv.profile.showZodiac"
+    private static let showMBTIKey = "stv.profile.showMBTI"
     private static let showBadgeRowKey = "stv.profile.showBadgeRow"
-    private static let showHistoryKey = "stv.profile.showHistoryGroup"
+    /// 旧的合并开关，只在首次迁移时读，之后不再使用。
+    private static let legacyShowTraitsKey = "stv.profile.showTraits"
+    /// 旧的「观看历史分组」开关：1.0.48 起不再存在，只做迁移清理。
+    private static let legacyShowHistoryKey = "stv.profile.showHistoryGroup"
     static let maxTags = 8
-    /// 显示开关总数（「我的」页可隐藏的四块）。
-    static let showFlagCount = 4
+    /// 显示开关总数（「我的」页可隐藏的六块）。
+    static let showFlagCount = 6
 
     /// 16 型 MBTI：只允许这 16 个值，写入前校验。
     static let mbtiTypes: [String] = [
@@ -119,14 +125,22 @@ final class LocalProfileStore: ObservableObject {
     @Published var showDays: Bool {
         didSet { UserDefaults.standard.set(showDays, forKey: Self.showDaysKey) }
     }
-    @Published var showTraits: Bool {
-        didSet { UserDefaults.standard.set(showTraits, forKey: Self.showTraitsKey) }
+    @Published var showStreak: Bool {
+        didSet { UserDefaults.standard.set(showStreak, forKey: Self.showStreakKey) }
+    }
+    /// 显示生日日期（YYYY-MM-DD）。
+    @Published var showBirthdayDate: Bool {
+        didSet { UserDefaults.standard.set(showBirthdayDate, forKey: Self.showBirthdayDateKey) }
+    }
+    /// 显示星座（关掉日期只留星座 = 仅显示星座）。
+    @Published var showZodiac: Bool {
+        didSet { UserDefaults.standard.set(showZodiac, forKey: Self.showZodiacKey) }
+    }
+    @Published var showMBTI: Bool {
+        didSet { UserDefaults.standard.set(showMBTI, forKey: Self.showMBTIKey) }
     }
     @Published var showBadgeRow: Bool {
         didSet { UserDefaults.standard.set(showBadgeRow, forKey: Self.showBadgeRowKey) }
-    }
-    @Published var showHistoryGroup: Bool {
-        didSet { UserDefaults.standard.set(showHistoryGroup, forKey: Self.showHistoryKey) }
     }
     /// 个性签名长度上限（30～50 字之间取 40）。
     static let signatureLimit = 40
@@ -171,9 +185,20 @@ final class LocalProfileStore: ObservableObject {
         mbti = savedMBTI.flatMap { Self.mbtiTypes.contains($0) ? $0 : nil }
         let d = UserDefaults.standard
         showDays = d.object(forKey: Self.showDaysKey) as? Bool ?? true
-        showTraits = d.object(forKey: Self.showTraitsKey) as? Bool ?? true
+        showStreak = d.object(forKey: Self.showStreakKey) as? Bool ?? true
+        // 旧版只有一个「生日 / 星座 / MBTI」合并开关：升级后按它的值铺到三个独立开关上。
+        let legacyTraits = d.object(forKey: Self.legacyShowTraitsKey) as? Bool
+        showBirthdayDate = d.object(forKey: Self.showBirthdayDateKey) as? Bool ?? (legacyTraits ?? true)
+        showZodiac = d.object(forKey: Self.showZodiacKey) as? Bool ?? (legacyTraits ?? true)
+        showMBTI = d.object(forKey: Self.showMBTIKey) as? Bool ?? (legacyTraits ?? true)
         showBadgeRow = d.object(forKey: Self.showBadgeRowKey) as? Bool ?? true
-        showHistoryGroup = d.object(forKey: Self.showHistoryKey) as? Bool ?? true
+        // 「观看历史分组」开关已移除，清掉残留 key，避免旧备份/旧配置继续影响判断。
+        if d.object(forKey: Self.legacyShowHistoryKey) != nil {
+            d.removeObject(forKey: Self.legacyShowHistoryKey)
+        }
+        if d.object(forKey: Self.legacyShowTraitsKey) != nil {
+            d.removeObject(forKey: Self.legacyShowTraitsKey)
+        }
         if let saved = UserDefaults.standard.object(forKey: Self.firstLaunchKey) as? Date {
             firstLaunch = saved
         } else {
@@ -213,8 +238,11 @@ final class LocalProfileStore: ObservableObject {
 
     /// 当前打开了几个显示开关。
     var showFlagsEnabledCount: Int {
-        [showDays, showTraits, showBadgeRow, showHistoryGroup].filter { $0 }.count
+        [showDays, showStreak, showBirthdayDate, showZodiac, showMBTI, showBadgeRow].filter { $0 }.count
     }
+
+    /// 资料区第三行是否还有内容可显示（六项里与「第三行」相关的四个）。
+    var traitsVisible: Bool { showBirthdayDate || showZodiac || showMBTI }
 
     /// 星座：按每月起始日扫描，12/22 之后落回摩羯。
     static func zodiacName(for date: Date) -> String {
@@ -418,6 +446,8 @@ final class LocalProfileStore: ObservableObject {
 
 /// 「我的」顶部账号卡：头像（可裁剪 + 换形状）→ 昵称 → 个性标签 → 使用天数。
 struct ProfileAccountSection: View {
+    /// true = 嵌在别的容器里（如「个人资料与展示设置」弹窗的实时预览）：不再自带外部水平边距。
+    var embedded = false
     @ObservedObject private var store = LocalProfileStore.shared
     @ObservedObject private var center = AchievementCenter.shared
     @Environment(\.colorScheme) private var scheme
@@ -435,6 +465,7 @@ struct ProfileAccountSection: View {
             // 主页唯一的徽章展示：单行横滑；没佩戴徽章或关掉开关时整行隐藏，不留空行。
             if store.showBadgeRow {
                 PinnedBadgesRow()
+                    .padding(.top, 2)
             }
         }
         .padding(16)
@@ -444,14 +475,27 @@ struct ProfileAccountSection: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(STVTheme.cardBorder, lineWidth: 0.8)
         }
+        .overlay(alignment: .topTrailing) {
+            // 唯一进入「个人资料与展示设置」的入口：右上角原生小箭头（热区 44pt）。
+            Button {
+                DS.tick()
+                showShowcase = true
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(STVTheme.textTertiary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 2)
+            .padding(.top, 2)
+            .accessibilityLabel("个人资料与展示设置")
+            .accessibilityIdentifier("profile.accountCard.edit")
+        }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         // 和设置卡片同一套外部边距：宽度与首页 / 发现 / 找剧一致，左缘贴住「我的」标题。
-        .padding(.horizontal, 16)
-        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .onTapGesture {
-            DS.tick()
-            showShowcase = true
-        }
+        .padding(.horizontal, embedded ? 0 : 16)
         .accessibilityIdentifier("profile.accountCard")
         .alert("修改昵称", isPresented: $editingName) {
             TextField("昵称", text: $draftName)
@@ -486,13 +530,17 @@ struct ProfileAccountSection: View {
     private var identity: some View {
         HStack(alignment: .top, spacing: 14) {
             avatar
-            VStack(alignment: .leading, spacing: 7) {
+            // 昵称 / 签名 / 生日三行：统一 6pt 行距，整体与头像顶部对齐。
+            VStack(alignment: .leading, spacing: 6) {
                 nameRow
                 signatureLine
-                if store.showTraits {
+                if store.traitsVisible {
                     traitsRow
                 }
             }
+            .padding(.top, 1)
+            // 右上角箭头占位，昵称再长也不会被箭头压住。
+            .padding(.trailing, 18)
             Spacer(minLength: 0)
         }
     }
@@ -556,7 +604,7 @@ struct ProfileAccountSection: View {
             if store.showDays {
                 statChip(icon: "calendar", text: "已使用", number: "\(store.daysUsed)", unit: "天")
             }
-            if center.streakDays > 1 {
+            if store.showStreak, center.streakDays > 1 {
                 statChip(icon: "flame.fill", text: "连续", number: "\(center.streakDays)", unit: "天")
             }
         }
@@ -596,25 +644,32 @@ struct ProfileAccountSection: View {
         .accessibilityIdentifier("profile.signature")
     }
 
-    /// 第三行：`🎂 2004-01-02 摩羯座·INTP`；缺的那一半退化成弱化的「+ 生日 / + MBTI」。
+    /// 第三行：`🎂 2004-01-02 摩羯座 INTP`（空格分隔，无「·」）。
+    /// 三项各有独立开关：关掉日期只留星座就是「仅显示星座」；全关时整行不渲染、不留空白。
     private var traitsRow: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { traitItems; Spacer(minLength: 0) }
-            VStack(alignment: .leading, spacing: 5) { traitItems }
+            HStack(spacing: 5) { traitItems; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 4) { traitItems }
         }
     }
 
+    /// 生日部分要展示的内容：日期（受开关控制）+ 星座（受开关控制）。
+    private var birthLineVisible: Bool {
+        (store.showBirthdayDate && store.birthdayText != nil) || (store.showZodiac && store.zodiac != nil)
+    }
+
     @ViewBuilder private var traitItems: some View {
-        if let day = store.birthdayText {
+        if birthLineVisible {
             Button {
                 DS.tick()
-                toast = "生日与星座在「显示设置」里改"
                 showShowcase = true
             } label: {
                 HStack(spacing: 5) {
                     Text("🎂").font(.system(size: 11))
-                    Text(day).font(.system(size: 11.5, weight: .medium)).monospacedDigit()
-                    if let zodiac = store.zodiac {
+                    if store.showBirthdayDate, let day = store.birthdayText {
+                        Text(day).font(.system(size: 11.5, weight: .medium)).monospacedDigit()
+                    }
+                    if store.showZodiac, let zodiac = store.zodiac {
                         Text(zodiac).font(.system(size: 11.5))
                     }
                 }
@@ -624,21 +679,23 @@ struct ProfileAccountSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("profile.birthday")
-        } else {
+        } else if store.showBirthdayDate || store.showZodiac {
             weakTraitsButton("+ 添加生日") { showShowcase = true }
                 .accessibilityIdentifier("profile.birthday.add")
         }
 
-        if let mbti = store.mbti {
-            Text("\(store.birthdayText == nil ? "" : "·")\(mbti)")
-                .font(.system(size: 11.5, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(STVTheme.textSecondary)
-                .lineLimit(1)
-                .accessibilityIdentifier("profile.mbti")
-        } else {
-            weakTraitsButton("+ MBTI") { showShowcase = true }
-                .accessibilityIdentifier("profile.mbti.add")
+        if store.showMBTI {
+            if let mbti = store.mbti {
+                Text(mbti)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(STVTheme.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("profile.mbti")
+            } else {
+                weakTraitsButton("+ 添加 MBTI") { showShowcase = true }
+                    .accessibilityIdentifier("profile.mbti.add")
+            }
         }
     }
 
@@ -666,13 +723,9 @@ struct ProfileAccountSection: View {
         } label: {
             ZStack(alignment: .bottomTrailing) {
                 AvatarView(size: 72)
-                Image(systemName: "camera.fill")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(STVTheme.accentOnPrimary)
-                    .frame(width: 20, height: 20)
-                    .background(STVTheme.accentPrimary, in: Circle())
-                    .overlay(Circle().stroke(STVTheme.bgCard, lineWidth: 1.6))
-                    .offset(x: -2, y: -2)
+                // 小相机：半透明深色玻璃圆底 + 细描边 + 白色细线图标，强调色只做极轻点缀。
+                AvatarCameraBadge(size: 22)
+                    .offset(x: 8, y: 8)
             }
         }
         .buttonStyle(.plain)

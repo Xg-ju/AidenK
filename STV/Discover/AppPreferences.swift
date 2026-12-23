@@ -14,6 +14,8 @@ final class AppAccentStore: ObservableObject {
     static let customKey = "stv.accent.custom"
     /// 自定义色块列表（十六进制，按添加顺序）。预设色不落这里。
     static let colorsKey = "stv.accent.customColors"
+    /// 自定义色块的自定义名称（hex → 名称）。没改过名的用自动生成的中文色名。
+    static let namesKey = "stv.accent.customNames"
 
     struct Preset: Identifiable, Hashable {
         let id: String
@@ -22,33 +24,36 @@ final class AppAccentStore: ObservableObject {
         let dark: UIColor?
     }
 
-    /// 预设色板：第一个是主题默认（nil 表示回落到 `STVTheme.accentBase`）。
+    /// 预设色板（固定 8 个，顺序即展示顺序）：第一个是主题默认（nil 表示回落到 `STVTheme.accentBase`）。
     static let presets: [Preset] = [
         Preset(id: "default", title: "荧光绿", light: nil, dark: nil),
-        Preset(id: "blue", title: "湖蓝",
-               light: UIColor(red: 0.145, green: 0.388, blue: 0.922, alpha: 1),
-               dark: UIColor(red: 0.369, green: 0.596, blue: 1.000, alpha: 1)),
-        Preset(id: "purple", title: "紫罗兰",
-               light: UIColor(red: 0.478, green: 0.302, blue: 0.898, alpha: 1),
-               dark: UIColor(red: 0.678, green: 0.541, blue: 1.000, alpha: 1)),
-        Preset(id: "pink", title: "桃粉",
-               light: UIColor(red: 0.851, green: 0.196, blue: 0.475, alpha: 1),
-               dark: UIColor(red: 1.000, green: 0.435, blue: 0.671, alpha: 1)),
-        Preset(id: "orange", title: "琥珀",
-               light: UIColor(red: 0.851, green: 0.435, blue: 0.043, alpha: 1),
-               dark: UIColor(red: 1.000, green: 0.671, blue: 0.259, alpha: 1)),
-        Preset(id: "red", title: "赤红",
+        Preset(id: "red", title: "宝石红",
                light: UIColor(red: 0.812, green: 0.106, blue: 0.145, alpha: 1),
                dark: UIColor(red: 0.937, green: 0.239, blue: 0.271, alpha: 1)),
-        Preset(id: "cyan", title: "青蓝",
-               light: UIColor(red: 0.000, green: 0.478, blue: 0.600, alpha: 1),
-               dark: UIColor(red: 0.365, green: 0.867, blue: 0.949, alpha: 1)),
+        Preset(id: "orange", title: "日落橙",
+               light: UIColor(red: 0.902, green: 0.404, blue: 0.086, alpha: 1),
+               dark: UIColor(red: 1.000, green: 0.624, blue: 0.259, alpha: 1)),
+        Preset(id: "pink", title: "樱花粉",
+               light: UIColor(red: 0.910, green: 0.400, blue: 0.545, alpha: 1),
+               dark: UIColor(red: 1.000, green: 0.647, blue: 0.745, alpha: 1)),
+        Preset(id: "purple", title: "丁香紫",
+               light: UIColor(red: 0.612, green: 0.412, blue: 0.929, alpha: 1),
+               dark: UIColor(red: 0.741, green: 0.588, blue: 1.000, alpha: 1)),
+        Preset(id: "blue", title: "晴空蓝",
+               light: UIColor(red: 0.145, green: 0.475, blue: 0.945, alpha: 1),
+               dark: UIColor(red: 0.427, green: 0.686, blue: 1.000, alpha: 1)),
+        Preset(id: "cyan", title: "晴空青",
+               light: UIColor(red: 0.024, green: 0.545, blue: 0.643, alpha: 1),
+               dark: UIColor(red: 0.353, green: 0.867, blue: 0.949, alpha: 1)),
+        Preset(id: "mint", title: "薄荷绿",
+               light: UIColor(red: 0.086, green: 0.639, blue: 0.518, alpha: 1),
+               dark: UIColor(red: 0.212, green: 0.831, blue: 0.678, alpha: 1)),
     ]
 
-    /// 自定义色块上限；预设 7 + 智能 1 + 自定义 4 = 合计 12 个色点。
+    /// 自定义色块上限。
     static let maxCustomColors = 4
-    /// 色点行合计上限（预设 + 智能 + 自定义）。
-    static let maxDots = 12
+    /// 色点合计上限（预设 8 + 智能 1 + 自定义 4）。
+    static let maxDots = 13
     /// 智能色点的 id：跟着自定义背景图取主色，没开背景时跟随系统蓝色。
     static let smartID = "smart"
 
@@ -67,6 +72,8 @@ final class AppAccentStore: ObservableObject {
     @Published private(set) var customHex: String?
     /// 自定义色块的十六进制值（可增删）；与预设统一样式，只是允许删除。
     @Published private(set) var customColors: [String]
+    /// 用户给自定义色起的名字（hex → 名称）；没起名的走自动生成的中文色名。
+    @Published private(set) var customNames: [String: String]
 
     private init() {
         let d = UserDefaults.standard
@@ -80,6 +87,7 @@ final class AppAccentStore: ObservableObject {
         // 去重 + 规范化：旧数据里可能有重复或大小写不同的同一个色，
         // 色点行用 `ForEach(..., id: \.self)` 渲染，id 重复会直接让 App 崩在「我的」页。
         self.customColors = Self.sanitizedColors(colors)
+        self.customNames = (d.dictionary(forKey: Self.namesKey) as? [String: String]) ?? [:]
         Self.refreshSmartPair()
         let pair = Self.resolve(id: saved, hex: hex)
         Self.activePair = pair
@@ -100,7 +108,10 @@ final class AppAccentStore: ObservableObject {
 
     var title: String {
         if selectedID == Self.smartID { return "智能" }
-        if selectedID == "custom" { return "自定义色" }
+        if selectedID == "custom" {
+            // 自定义色显示它的名字（用户改过就用改过的名），不再统一写「自定义色」。
+            return customHex.map { name(forHex: $0) } ?? "自定义色"
+        }
         return Self.presets.first { $0.id == selectedID }?.title ?? "荧光绿"
     }
 
@@ -223,6 +234,14 @@ final class AppAccentStore: ObservableObject {
         let wasSelected = isSelected(hex: old)
         customColors[index] = hex
         UserDefaults.standard.set(customColors, forKey: Self.colorsKey)
+        // 改色不改名：用户起过的名字跟着色走。
+        if let name = customNames[old.uppercased()], !name.isEmpty {
+            var names = customNames
+            names.removeValue(forKey: old.uppercased())
+            names[hex.uppercased()] = name
+            customNames = names
+            UserDefaults.standard.set(names, forKey: Self.namesKey)
+        }
         if wasSelected || customHex?.uppercased() == old.uppercased() {
             customHex = hex
             selectedID = "custom"
@@ -250,6 +269,12 @@ final class AppAccentStore: ObservableObject {
         guard customColors.contains(where: { $0.uppercased() == hex.uppercased() }) else { return }
         customColors.removeAll { $0.uppercased() == hex.uppercased() }
         UserDefaults.standard.set(customColors, forKey: Self.colorsKey)
+        if customNames[hex.uppercased()] != nil {
+            var names = customNames
+            names.removeValue(forKey: hex.uppercased())
+            customNames = names
+            UserDefaults.standard.set(names, forKey: Self.namesKey)
+        }
         if isSelected(hex: hex) {
             if let next = customColors.last {
                 selectCustom(next)
@@ -284,6 +309,101 @@ final class AppAccentStore: ObservableObject {
         }
         let clean = Self.sanitizedColors(colors)
         if customColors != clean { customColors = clean }
+        Self.applyFromStores()
+    }
+
+    // MARK: 自定义色名称
+
+    /// 某个自定义色的显示名：用户改过就用用户的名字；
+    /// 否则按色相/明度自动起中文名，和排在它前面的色重名时加序号（红 / 红 2 / 红 3）。
+    func name(forHex hex: String) -> String {
+        let key = hex.uppercased()
+        if let custom = customNames[key], !custom.isEmpty { return custom }
+        let base = Self.autoName(forHex: hex)
+        guard let index = customColors.firstIndex(where: { $0.uppercased() == key }) else { return base }
+        var sameCount = 0
+        for other in customColors.prefix(index) {
+            let otherName = customNames[other.uppercased()].flatMap { $0.isEmpty ? nil : $0 }
+                ?? Self.autoName(forHex: other)
+            // 只看「去掉序号后的基名」是否相同。
+            if otherName == base || otherName.hasPrefix(base + " ") { sameCount += 1 }
+        }
+        return sameCount == 0 ? base : "\(base) \(sameCount + 1)"
+    }
+
+    /// 重命名自定义色（空名字 = 清掉自定义名，回到自动命名）。
+    func renameCustom(_ hex: String, to raw: String) {
+        let key = hex.uppercased()
+        guard customColors.contains(where: { $0.uppercased() == key }) else { return }
+        var names = customNames
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let limited = String(trimmed.prefix(8))
+        if limited.isEmpty { names.removeValue(forKey: key) } else { names[key] = limited }
+        customNames = names
+        UserDefaults.standard.set(names, forKey: Self.namesKey)
+    }
+
+    /// 按色相 / 明度 / 饱和度生成近似中文色名。
+    static func autoName(forHex hex: String) -> String {
+        guard let c = color(fromHex: hex) else { return "自定义色" }
+        var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
+        guard c.getHue(&h, saturation: &s, brightness: &v, alpha: &a) else { return "自定义色" }
+        if s < 0.10 {
+            if v > 0.94 { return "雪白" }
+            if v > 0.72 { return "银灰" }
+            if v > 0.34 { return "石墨灰" }
+            return "曜石黑"
+        }
+        let degree = Double(h) * 360
+        let base: String
+        switch degree {
+        case ..<12: base = "红"
+        case ..<26: base = "朱红"
+        case ..<40: base = "橙"
+        case ..<56: base = "琥珀"
+        case ..<70: base = "黄"
+        case ..<95: base = "黄绿"
+        case ..<150: base = "绿"
+        case ..<180: base = "青绿"
+        case ..<200: base = "青"
+        case ..<225: base = "天蓝"
+        case ..<255: base = "蓝"
+        case ..<285: base = "靛紫"
+        case ..<310: base = "紫"
+        case ..<335: base = "品红"
+        default: base = "玫红"
+        }
+        // 亮度/饱和度做修饰前缀，避免一堆同名。
+        if v < 0.45 { return "深" + base }
+        if v > 0.88 && s < 0.45 { return "浅" + base }
+        if s > 0.85 && v > 0.75 { return "亮" + base }
+        return base
+    }
+
+    /// 弹窗「取消」用的快照：选中的色与整份自定义色板（含名字）。
+    struct Snapshot: Equatable {
+        var selectedID: String
+        var customHex: String?
+        var customColors: [String]
+        var customNames: [String: String]
+    }
+
+    func snapshot() -> Snapshot {
+        Snapshot(selectedID: selectedID, customHex: customHex,
+                 customColors: customColors, customNames: customNames)
+    }
+
+    /// 回滚到进入弹窗前的颜色（取消时不提交任何取色/新增/删除）。
+    func restore(_ snap: Snapshot) {
+        let d = UserDefaults.standard
+        selectedID = snap.selectedID
+        customHex = snap.customHex
+        customColors = snap.customColors
+        customNames = snap.customNames
+        d.set(snap.selectedID, forKey: Self.selectedKey)
+        if let hex = snap.customHex { d.set(hex, forKey: Self.customKey) } else { d.removeObject(forKey: Self.customKey) }
+        d.set(snap.customColors, forKey: Self.colorsKey)
+        d.set(snap.customNames, forKey: Self.namesKey)
         Self.applyFromStores()
     }
 
