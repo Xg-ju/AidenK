@@ -56,7 +56,7 @@ struct AppModalContainer<Content: View>: View {
         .padding(.horizontal, 10)
         .padding(.top, 8)
         .padding(.bottom, 8)
-        // 外层透明只为了让圆角外面的系统 sheet 底让开；卡片本身是不透明表面，不会透出背景图。
+        // 外层透明只为了让圆角外面的系统 sheet 底让开；卡片表面由 `STVTheme.sheet` 决定实底或半透明。
         .compatPresentationBackground(Color.clear)
         // 弹窗配色跟 App 内主题一致，不跟随系统深浅色乱跳。
         .stvSheetColorScheme(theme.appearance.colorScheme ?? systemScheme)

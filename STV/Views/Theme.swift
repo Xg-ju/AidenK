@@ -144,12 +144,14 @@ enum STVTheme {
         }
         return rgba(light: (255, 255, 255, 0.68), dark: (14, 14, 16, 0.55))
     }
-    /// 次级面（卡片内的分区底）。同上：有背景时浅/深给出一致的透出比例。
+    /// 次级面（卡片内的分区底）。层级必须比 `card` 更实，否则卡片里的分区
+    /// 看着比卡片本身还透，浅色模式下尤其明显。数值按「越往里越实」递增：
+    /// surface 0.68 → card 0.72 → elevated 0.78。
     static var elevated: Color {
         guard backgroundActive else {
             return adaptive(light: (0.922, 0.918, 0.902), dark: (0.149, 0.153, 0.176))
         }
-        return rgba(light: (255, 255, 255, 0.55), dark: (24, 24, 28, 0.60))
+        return rgba(light: (255, 255, 255, 0.78), dark: (24, 24, 28, 0.64))
     }
     static let text = adaptive(light: (0.078, 0.078, 0.086), dark: (0.957, 0.957, 0.965))
     static let secondary = adaptive(light: (0.392, 0.400, 0.431), dark: (0.604, 0.612, 0.651))
