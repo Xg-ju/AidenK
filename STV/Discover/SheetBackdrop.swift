@@ -42,14 +42,11 @@ final class SheetBackdrop {
         } else if hostWindow == nil {
             hostWindow = Self.keyWindow()
         }
-        if enabled {
-            startTicking()
-        } else {
-            stopTicking()
-            removeCurrent()
-            return
-        }
-        refresh()
+        // 1.0.47 起弹层不再需要这套「往弹层里画背景」的机制：
+        // 弹窗由 `AppModalContainer` 自带不透明表面，系统 sheet 底也保持原样。
+        // 这里只保留单例与探针（RootTabView 仍在用），不再定时轮询、不改任何 VC 的底色。
+        _ = enabled; _ = image; _ = blur; _ = dim; _ = dark
+        removeCurrent()
     }
 
     // MARK: 内部
@@ -88,30 +85,10 @@ final class SheetBackdrop {
         return blocked.contains { name.contains($0) }
     }
 
+    /// 保留为内部空实现：任何「清弹层底色 / 塞背景图」的动作都会让弹窗内容在某一瞬间只剩背景，
+    /// 这正是 1.0.46 之前「点一下弹窗内容就消失」的根因，故一律不再执行。
     private func refresh() {
-        guard enabled else { removeCurrent(); return }
-        guard let top = topPresented() else { removeCurrent(); return }
-        guard !Self.isSystemContainer(top) else { removeCurrent(); return }
-        // 只处理「卡片式弹层」（iPad 的 formSheet、iPhone 的 pageSheet）。
-        // 全屏 cover 分两种：透明对话框（要能看到它后面的页面）和阅读器/播放器（自带底色），
-        // 往里塞背景会把原本的层级关系改坏，所以一律不动。
-        let style = top.modalPresentationStyle
-        guard style == .formSheet || style == .pageSheet else { removeCurrent(); return }
-
-        // 这里**故意不再往弹层里画整屏背景图**：
-        // 弹层自己有不透明表面（AppModalContainer），任何内容为空的瞬间都不该露出「一张背景大图」。
-        // 只把系统自带的不透明底让出去，让弹层圆角外侧自然看到被压暗的底层页面。
-        if let currentVC, currentVC === top { return }
-
         removeCurrent()
-        originalColor = top.view.backgroundColor
-        originalOpaque = top.view.isOpaque
-        top.view.backgroundColor = .clear
-        top.view.isOpaque = false
-        // sheet 里常包一层 NavigationStack，它自带的 UINavigationController 底色（深色下是纯黑）
-        // 同样会挡住底层。清到底色的只有 UIKit 容器，SwiftUI 画的底色不受影响。
-        clearUIKitBackdrops(in: top, depth: 0)
-        currentVC = top
     }
 
     private func clearUIKitBackdrops(in vc: UIViewController, depth: Int) {
